@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
-using Mizan.Demo;
 
-namespace Mizan.Pages.Portfolios;
+namespace Mizan.Demo;
 
 public record Holding(string Ticker, decimal Quantity, decimal AveragePrice)
 {

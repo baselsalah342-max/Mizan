@@ -24,7 +24,7 @@
 <div class="table-wrap"><table>
     <thead><tr><th scope="col">Stock</th><th scope="col">Failed rule</th><th scope="col" class="number">Measured</th><th scope="col" class="number">Limit</th><th scope="col">Waiting</th><th scope="col">Action</th></tr></thead>
     <tbody>@foreach(var stock in Model.Rows){
-        var failed = SampleData.Rules(stock.Ticker).First(rule => rule.Measured > rule.Limit);
+        var failed = SampleData.Rules(stock.Ticker).First(rule => !rule.Passes);
         <tr><td>@stock.Ticker<small>@stock.Company</small></td><td>@failed.Name</td><td class="number">@failed.Measured.ToString("0.0")%</td><td class="number">at most @failed.Limit.ToString("0.#")%</td><td class="date">@ResultFixtures.WaitingDays days</td><td class="actions"><a class="button secondary" asp-page="Result" asp-route-ticker="@stock.Ticker" aria-label="Review @stock.Company">Review</a></td></tr>
     }</tbody>
 </table>@if(Model.Rows.Count == 0){<p class="empty">No review requests match these filters.</p>}</div>

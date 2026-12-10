@@ -18,7 +18,7 @@
 <div class="field"><label asp-for="Merge.Target">Destination sector</label><select asp-for="Merge.Target"><option value="">Choose destination</option>@foreach(var sector in CompaniesFixtures.Sectors.Where(x => x.State == "Active")) { <option>@sector.Name</option> }</select><span asp-validation-for="Merge.Target"></span></div>
 <div class="actions"><button type="submit">Preview merge</button><a asp-page="Companies">Cancel</a></div></form></section>
 }
-<div class="grid section" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)" data-admin-columns>
+<div class="grid section admin-reference-grid">
 <section><h2>Companies</h2><div class="table-wrap"><table><thead><tr><th scope="col">Company</th><th scope="col">Sector</th><th scope="col" class="number">Stocks</th><th scope="col">State</th></tr></thead><tbody>
 @foreach(var company in Model.Companies)
 {
@@ -32,4 +32,3 @@
 }
 </tbody></table></div><a class="button secondary" asp-page="Companies" asp-route-form="merge">Merge sectors</a></section>
 </div><p>Counts reflect these fictional fixtures only. Preview actions reset on navigation or reload.</p>
-<style>@@media(max-width:900px){[data-admin-columns]{grid-template-columns:minmax(0,1fr)!important}}</style>

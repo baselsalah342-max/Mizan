@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Check the running demo using only the Python standard library."""
+import argparse
+from html import unescape
+from html.parser import HTMLParser
+from http.cookiejar import CookieJar
+from urllib.error import HTTPError
+from urllib.parse import urlencode, urlsplit
+from urllib.request import HTTPCookieProcessor, Request, build_opener
+
+ROUTES = [
+    '/', '/Account/Login', '/Account/Register', '/Investor', '/Stocks',
+    '/Stocks/Details?ticker=NDFD', '/Portfolios', '/Portfolios/Details?id=1',
+    '/Alerts', '/Reports', '/Analyst/Queue', '/Analyst/Result?ticker=CLOG',
+    '/Analyst/Manual', '/Analyst/Activities', '/Analyst/Statements',
+    '/Analyst/Statements/Add', '/Analyst/Standards', '/Admin/Users',
+    '/Admin/Standards', '/Admin/Companies', '/Admin/Stocks',
+]
+
+
+class PageLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.token = None
+
+    def handle_starttag(self, tag, attributes):
+        attributes = dict(attributes)
+        if tag == 'a' and attributes.get('href', '').startswith('/'):
+            self.links.append(attributes['href'])
+        if tag == 'input' and attributes.get('name') == '__RequestVerificationToken':
+            self.token = attributes.get('value')
+
+
+class DemoClient:
+    def __init__(self, base):
+        self.base = base.rstrip('/')
+        self.opener = build_opener(HTTPCookieProcessor(CookieJar()))
+        self.checks = 0
+
+    def request(self, path, data=None, expected=200):
+        request = Request(self.base + path, None if data is None else urlencode(data).encode())
+        try:
+            response = self.opener.open(request)
+        except HTTPError as error:
+            response = error
+        assert response.code == expected, f'{path}: expected {expected}, got {response.code}'
+        self.checks += 1
+        return response.read().decode()
+
+    def post(self, path, fields, token_page=None):
+        parser = PageLinks()
+        parser.feed(self.request(token_page or urlsplit(path).path))
+        assert parser.token, f'No antiforgery token: {path}'
+        fields = list(fields.items()) if isinstance(fields, dict) else list(fields)
+        return self.request(path, fields + [('__RequestVerificationToken', parser.token)])
+
+
+def main():
+    args = argparse.ArgumentParser()
+    args.add_argument('--base', default='http://localhost:5100')
+    args.add_argument('--production', action='store_true')
+    options = args.parse_args()
+    client = DemoClient(options.base)
+    if options.production:
+        for route in ROUTES[:3]:
+            html = client.request(route)
+            assert 'Development-only preview' not in html
+            assert '/Investor' not in html and '/Analyst' not in html and '/Admin' not in html
+        token = PageLinks()
+        token.feed(client.request('/Account/Login'))
+        for route in ROUTES[3:] + ['/sToCkS', '/aDmIn/Users']:
+            client.request(route, expected=404)
+            client.request(route, [('__RequestVerificationToken', token.token)], expected=404)
+        print(f'PASS: {client.checks} production requests; preview links absent and workspace GET/POST blocked')
+        return
+
+    navigation = set()
+    for route in ROUTES:
+        html = client.request(route)
+        assert '<main' in html and 'Development-only preview' in html, route
+        parser = PageLinks()
+        parser.feed(html)
+        navigation.update(unescape(link) for link in parser.links)
+    for link in sorted(navigation):
+        client.request(link)
+    for route in ['/Stocks/Details?ticker=UNKNOWN', '/Portfolios/Details?id=999']:
+        client.request(route, expected=404)
+    client.request('/Reports', {}, expected=400)
+
+    valid_report = {'Type': 'Compliance summary', 'Scope': 'Portfolio', 'Target': '1', 'Include': 'Rules and activities'}
+    for scope, target in [('Portfolio', '1'), ('Stock', 'NDFD'), ('Company', 'CLOG')]:
+        html = client.post('/Reports', valid_report | {'Scope': scope, 'Target': target})
+        assert 'Demo report preview:' in html
+    html = client.post('/Reports', valid_report | {'Target': 'NDFD'})
+    assert 'Choose exactly one valid scope' in html
+    html = client.post('/Reports', list(valid_report.items()) + [('Scope', 'Stock')])
+    assert 'Choose exactly one valid scope' in html
+    for state in ['Open', 'Handled', 'Dismissed']:
+        client.request('/Alerts?state=' + state)
+    for action in ['Handled', 'Dismissed']:
+        assert 'Demo preview:' in client.post('/Alerts', {'id': '1', 'action': action})
+    assert 'Enter your email address.' in client.post('/Account/Login', {})
+    invalid_registration = client.post('/Account/Register', {'Input.FullName': 'Demo Investor', 'Input.Email': 'demo@example.com', 'Input.Password': 'samplepass1', 'Input.Confirmation': 'different'})
+    assert 'The passwords do not match.' in invalid_registration
+    registration = client.post('/Account/Register', {'Input.FullName': 'Demo Investor', 'Input.Email': 'demo@example.com', 'Input.Password': 'samplepass1', 'Input.Confirmation': 'samplepass1', 'Input.RiskLevel': ''})
+    assert 'Investor registration preview validated.' in registration
+    assert 'value="samplepass1"' not in registration
+    assert 'Demo preview:' in client.post('/Analyst/Standards?handler=Rule', {'Metric': 'Course ratio', 'Operator': 'at most', 'Threshold': '30'})
+    invalid_rule = client.post('/Analyst/Standards?handler=Rule', {'Metric': 'Course ratio', 'Operator': 'invalid', 'Threshold': '101'})
+    assert 'data-open="true"' in invalid_rule and 'Choose a valid comparison' in invalid_rule
+    admin_standards = client.request('/Admin/Standards')
+    assert 'Recent rulings' in admin_standards
+    assert '<form' not in admin_standards and '<button' not in admin_standards
+    assert 'No users match' in client.request('/Admin/Users?Search=zzzznomatch')
+    # Exercise every feature's request boundary, including forged selections.
+    assert 'No portfolio was created.' in client.post('/Portfolios?handler=Create', {'Name': 'Study portfolio'}, '/Portfolios?create=true')
+    trade = {'Input.Ticker': 'NDFD', 'Input.Type': 'Buy', 'Input.Quantity': '1', 'Input.UnitPrice': '48.20', 'Input.Date': '2026-12-09'}
+    trade_page = '/Portfolios/Details?id=1'
+    assert 'No transaction was saved' in client.post(trade_page, trade, trade_page)
+    assert 'cannot sell more shares' in client.post(trade_page, trade | {'Input.Type': 'Sell', 'Input.Quantity': '10000'}, trade_page)
+    assert 'Unit price must be at least' in client.post(trade_page, trade | {'Input.UnitPrice': '-1'}, trade_page)
+    assert 'on or before the demo date' in client.post(trade_page, trade | {'Input.Date': '2026-12-10'}, trade_page)
+    ruling = {'Ticker': 'CLOG', 'Decision': 'confirm', 'Justification': 'The sample liquid assets ratio exceeds the threshold, so the fictional outcome is confirmed.'}
+    assert 'Demo ruling preview:' in client.post('/Analyst/Result?ticker=CLOG', ruling)
+    assert 'Choose one of the listed rulings.' in client.post('/Analyst/Result?ticker=CLOG', ruling | {'Decision': 'forged'})
+    run = {'Ticker': 'CLOG', 'StandardId': 'aaoifi-2024', 'StatementId': 'clog-2025-v1'}
+    assert 'Simulated screening outcome:' in client.post('/Analyst/Manual', run)
+    assert 'belonging to the selected stock' in client.post('/Analyst/Manual', run | {'StatementId': 'gzcm-2025-v1'})
+    activity = {'Input.Company': 'NDFD', 'Input.Description': 'Fictional activity', 'Input.Share': '2', 'Input.Classification': 'Permitted', 'Input.ValidFrom': '2026-01-01'}
+    assert 'Simulation only:' in client.post('/Analyst/Activities', activity, '/Analyst/Activities?ShowAdd=true')
+    assert 'Revenue share must be between' in client.post('/Analyst/Activities', activity | {'Input.Share': '101'}, '/Analyst/Activities?ShowAdd=true')
+    statement = {'Input.Company': 'CLOG', 'Input.PeriodEnd': '2026-09-30', 'Input.Debt': '100', 'Input.Deposits': '10', 'Input.Revenue': '1000', 'Input.NonCompliantIncome': '20', 'Input.Assets': '2000', 'Input.LiquidAssets': '500'}
+    assert 'Simulation only:' in client.post('/Analyst/Statements/Add', statement)
+    assert 'income cannot exceed total revenue' in client.post('/Analyst/Statements/Add', statement | {'Input.NonCompliantIncome': '1001'})
+    assert 'Liquid assets cannot exceed total assets' in client.post('/Analyst/Statements/Add', statement | {'Input.LiquidAssets': '2001'})
+    assert 'same company and period end' in client.post('/Analyst/Statements/Add', statement | {'Input.CorrectsId': 'ndfd-2025-v2'})
+    invite = {'Input.Name': 'Demo Student', 'Input.Email': 'student@example.com', 'Input.Role': 'Investor'}
+    assert 'No email was sent or account created' in client.post('/Admin/Users?handler=Save', invite)
+    assert 'Select a listed role.' in client.post('/Admin/Users?handler=Save', invite | {'Input.Role': 'forged'})
+    assert 'Simulated suspension' in client.post('/Admin/Users?handler=Suspend', {'id': '1'})
+    assert 'Simulated company shown' in client.post('/Admin/Companies?handler=Add', {'Company.Name': 'Fictional Foods', 'Company.Sector': 'Food and beverage'}, '/Admin/Companies?form=add')
+    assert 'Choose two different sectors.' in client.post('/Admin/Companies?handler=Merge', {'Merge.Source': 'Textiles', 'Merge.Target': 'Textiles'}, '/Admin/Companies?form=merge')
+    assert 'Simulated merge' in client.post('/Admin/Companies?handler=Merge', {'Merge.Source': 'Textiles', 'Merge.Target': 'Transport'}, '/Admin/Companies?form=merge')
+    quote = {'Quote.Ticker': 'NDFD', 'Quote.Price': '49.25', 'Quote.AsOf': '2026-12-09T15:30', 'Quote.Source': 'Exchange feed'}
+    assert 'Simulated NDFD quote' in client.post('/Admin/Stocks?handler=Price', quote)
+    assert 'Use at most two decimal places.' in client.post('/Admin/Stocks?handler=Price', quote | {'Quote.Price': '49.251'})
+    assert 'Select a known listing.' in client.post('/Admin/Stocks?handler=Price', quote | {'Quote.Ticker': 'forged'})
+    assert 'Simulated listing shown' in client.post('/Admin/Stocks?handler=Add', {'Listing.Ticker': 'DEMO', 'Listing.Company': 'Nile Delta Foods'})
+    print(f'PASS: {client.checks} requests; 21 page routes + linked navigation, every feature POST, invalid/forged inputs, read-only Admin standards')
+
+
+
+if __name__ == '__main__':
+    main()

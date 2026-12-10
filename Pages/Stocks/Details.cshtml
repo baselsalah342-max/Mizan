@@ -5,7 +5,7 @@
 <p><a asp-page="/Stocks/Index">← Stock screener</a></p>
 <div class="two-columns section">
     <section aria-label="Financial rule ratios">
-        <svg viewBox="0 0 300 300" role="img" aria-labelledby="rule-ring-title rule-ring-description" style="width:100%;max-width:340px;display:block;margin:auto">
+        <svg viewBox="0 0 300 300" role="img" aria-labelledby="rule-ring-title rule-ring-description" class="stock-rule-rings">
             <title id="rule-ring-title">@Model.Passed of @Model.Rules.Count financial rules pass</title>
             <desc id="rule-ring-description">Rings show each measured value as a proportion of its limit. Exact percentages and results appear in the rule results table.</desc>
             @for (var i = 0; i < Model.Rules.Count; i++)
@@ -20,17 +20,17 @@
             <text x="150" y="176" text-anchor="middle" fill="var(--muted)" font-size="14">rules pass</text>
         </svg>
     </section>
-    <section><p><partial name="_Status" model="Model.Stock.Status" /> <span class="muted">@Model.Stock.Ticker · @Model.Stock.Sector</span></p><h1>@Model.Stock.Company</h1><p>@Model.ScreeningSummary</p><p>Illustrative screening on <time datetime="2026-12-08">8 Dec 2026</time> against AAOIFI v2024, using the sample FY2025 statement (version 2). Last sample price <strong>EGP @Model.Stock.Price.ToString("N2")</strong>.</p><div class="actions"><a class="button" href="/Portfolios/Details?id=1&amp;add=true">Add to portfolio</a><a class="button secondary" href="/Reports/Index?scope=Stock&amp;target=@Model.Stock.Ticker">Preview report</a></div><p><small>Development demo · Portfolio and report actions are simulated.</small></p></section>
+    <section><p><partial name="_Status" model="Model.Stock.Status" /> <span class="muted">@Model.Stock.Ticker · @Model.Stock.Sector</span></p><h1>@Model.Stock.Company</h1><p>@Model.ScreeningSummary</p><p>Illustrative screening on <time datetime="2026-12-08">8 Dec 2026</time> against AAOIFI v2024, using the sample @Model.StatementSummary. Last sample price <strong>EGP @Model.Stock.Price.ToString("N2")</strong>.</p><div class="actions"><a class="button" href="/Portfolios/Details?id=1&amp;add=true&amp;ticker=@Model.Stock.Ticker">Add to portfolio</a><a class="button secondary" href="/Reports/Index?scope=Stock&amp;target=@Model.Stock.Ticker">Preview report</a></div><p><small>Development demo · Portfolio and report actions are simulated.</small></p></section>
 </div>
 <div class="two-columns section">
-    <section style="min-width:0"><h2>Rule results</h2><div class="table-wrap"><table><thead><tr><th scope="col">Rule</th><th scope="col" class="number">Measured</th><th scope="col" class="number">Limit</th><th scope="col">Result</th></tr></thead><tbody>
+    <section><h2>Rule results</h2><div class="table-wrap"><table><thead><tr><th scope="col">Rule</th><th scope="col" class="number">Measured</th><th scope="col" class="number">Limit</th><th scope="col">Result</th></tr></thead><tbody>
     @foreach (var rule in Model.Rules)
     {
         var result = Mizan.Pages.Stocks.StockPreviewData.Passes(rule) ? "Pass" : "Fail";
         <tr><td>@rule.Name</td><td class="number">@rule.Measured.ToString("0.0")%</td><td class="number">At most @rule.Limit.ToString("0.#")%</td><td><partial name="_Status" model="result" /></td></tr>
     }
     </tbody></table></div><p><small>Rings run outside in, in table order. A full ring means the measured value has reached or exceeded its limit. A result equal to the limit passes.</small></p></section>
-    <section style="min-width:0"><h2>Business activities</h2><div class="table-wrap"><table><caption class="muted">Illustrative activity breakdown · 100% total</caption><thead><tr><th scope="col">Activity</th><th scope="col" class="number">Share</th><th scope="col">Classification</th></tr></thead><tbody>
+    <section><h2>Business activities</h2><div class="table-wrap"><table><caption class="muted">Illustrative activity breakdown · 100% total</caption><thead><tr><th scope="col">Activity</th><th scope="col" class="number">Share</th><th scope="col">Classification</th></tr></thead><tbody>
     @foreach (var activity in Model.Activities)
     {
         <tr><td>@activity.Name</td><td class="number">@activity.Share.ToString("0.#")%</td><td><partial name="_Status" model="activity.Classification" /></td></tr>

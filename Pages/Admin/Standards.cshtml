@@ -3,7 +3,7 @@
 @{ ViewData["Title"] = "Standards and rules"; }
 <div class="page-header"><div><h1>Standards and rules</h1><p>Review standards, thresholds and recent rulings. The Sharia scholar manages versions and rules.</p></div></div>
 <div class="notice">Read-only Admin preview. Thresholds and rulings are fictional course examples.</div>
-<div class="grid" style="grid-template-columns:minmax(0, 1fr) minmax(0, 3fr)" data-admin-columns>
+<div class="grid admin-standards-grid">
 <section><h2>Standards</h2>
 @foreach(var standard in StandardsFixtures.Standards)
 {
@@ -23,4 +23,3 @@
 <tr><td>@ruling.Company</td><td>@ruling.Ruling</td><td class="justification">@ruling.Justification</td><td>@ruling.DecidedBy</td><td class="date">@ruling.Date.ToString("d MMM yyyy")</td></tr>
 }
 </tbody></table></div></section>
-<style>@@media(max-width:900px){[data-admin-columns]{grid-template-columns:minmax(0,1fr)!important}}</style>

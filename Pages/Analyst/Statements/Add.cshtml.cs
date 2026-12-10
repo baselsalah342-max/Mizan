@@ -23,9 +23,14 @@ public class AddModel : PageModel
         }
         Input = new StatementInput
         {
-            Company = statement.Ticker, PeriodEnd = statement.PeriodEnd, CorrectsId = statement.Id,
-            Debt = statement.Figures.Debt, Deposits = statement.Figures.Deposits, Revenue = statement.Figures.Revenue,
-            NonCompliantIncome = statement.Figures.NonCompliantIncome, Assets = statement.Figures.Assets,
+            Company = statement.Ticker,
+            PeriodEnd = statement.PeriodEnd,
+            CorrectsId = statement.Id,
+            Debt = statement.Figures.Debt,
+            Deposits = statement.Figures.Deposits,
+            Revenue = statement.Figures.Revenue,
+            NonCompliantIncome = statement.Figures.NonCompliantIncome,
+            Assets = statement.Figures.Assets,
             LiquidAssets = statement.Figures.LiquidAssets
         };
     }

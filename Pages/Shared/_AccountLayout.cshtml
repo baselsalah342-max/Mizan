@@ -1,3 +1,17 @@
 @{ Layout = "_Layout"; }
-<div class="account-grid"><section class="account-story"><h1>Know what you hold, and why it qualifies.</h1><p>Every listed stock is checked against a published Sharia standard, rule by rule, with the numbers shown.</p><div class="panel"><small>Example screening · Fictional data</small><h2>Nile Delta Foods</h2><p>4 of 4 rules passed · AAOIFI v2024</p><partial name="_Status" model='@("Compliant")'/></div></section><section class="account-form">@RenderBody()</section></div>
-@section Scripts { @await RenderSectionAsync("Scripts", required:false) }
+<div class="account-grid">
+    <section class="account-story">
+        <h1>Know what you hold, and why it qualifies.</h1>
+        <p>Every listed stock is checked against a published Sharia standard, rule by rule, with the numbers shown.</p>
+        <div class="panel">
+            <small>Example screening · Fictional data</small>
+            <h2>Nile Delta Foods</h2>
+            <p>4 of 4 rules passed · AAOIFI v2024</p>
+            <partial name="_Status" model='@("Compliant")' />
+        </div>
+    </section>
+    <section class="account-form">@RenderBody()</section>
+</div>
+@section Scripts {
+    @await RenderSectionAsync("Scripts", required: false)
+}

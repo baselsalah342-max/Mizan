@@ -1,14 +1,64 @@
 @inject IWebHostEnvironment Environment
 @{
- var path = Context.Request.Path.Value ?? "";
- var analyst = path.StartsWith("/Analyst"); var admin = path.StartsWith("/Admin");
- var workspace = analyst || admin || new[]{"/Investor","/Stocks","/Portfolios","/Alerts","/Reports"}.Any(x => path.StartsWith(x));
- var links = analyst ? new[]{("/Analyst/Queue","Review queue"),("/Analyst/Manual","Manual screening"),("/Analyst/Activities","Company activities"),("/Analyst/Statements/Index","Financial statements"),("/Analyst/Standards","Standards and rules")} : admin ? new[]{("/Admin/Users","Users"),("/Admin/Standards","Standards and rules"),("/Admin/Companies","Companies and sectors"),("/Admin/Stocks","Stocks and prices")} : new[]{("/Investor/Index","Dashboard"),("/Stocks/Index","Stock screener"),("/Portfolios/Index","Portfolios"),("/Alerts/Index","Alerts"),("/Reports/Index","Reports")};
+    var path = Context.Request.Path.Value ?? "";
+    var analyst = path.StartsWith("/Analyst", StringComparison.OrdinalIgnoreCase);
+    var admin = path.StartsWith("/Admin", StringComparison.OrdinalIgnoreCase);
+    var workspace = analyst || admin || new[] { "/Investor", "/Stocks", "/Portfolios", "/Alerts", "/Reports" }
+        .Any(area => path.StartsWith(area, StringComparison.OrdinalIgnoreCase));
+    var name = analyst ? "Omar Farouk" : admin ? "Salma Adel" : "Mariam Hassan";
+    var role = analyst ? "Sharia analyst" : admin ? "Administrator" : "Investor";
+    var initials = analyst ? "OF" : admin ? "SA" : "MH";
+    var links = analyst
+        ? new[] { ("/Analyst/Queue", "Review queue"), ("/Analyst/Manual", "Manual screening"), ("/Analyst/Activities", "Company activities"), ("/Analyst/Statements/Index", "Financial statements"), ("/Analyst/Standards", "Standards and rules") }
+        : admin
+            ? new[] { ("/Admin/Users", "Users"), ("/Admin/Standards", "Standards and rules"), ("/Admin/Companies", "Companies and sectors"), ("/Admin/Stocks", "Stocks and prices") }
+            : new[] { ("/Investor/Index", "Dashboard"), ("/Stocks/Index", "Stock screener"), ("/Portfolios/Index", "Portfolios"), ("/Alerts/Index", "Alerts"), ("/Reports/Index", "Reports") };
 }
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>@ViewData["Title"] · Mizan</title><link rel="stylesheet" href="~/css/site.css" asp-append-version="true"/></head>
-<body><a class="skip-link" href="#main">Skip to content</a><header class="site-header"><a class="brand" asp-page="/Index"><span class="brand-mark" aria-hidden="true">●</span> Mizan</a>
-@if(workspace){<nav aria-label="Workspace">@foreach(var link in links){<a asp-page="@link.Item1" class="@(path.StartsWith(link.Item1.Replace("/Index", "")) ? "active" : "")">@link.Item2</a>}</nav><div class="identity"><span>@(analyst ? "Omar Farouk" : admin ? "Salma Adel" : "Mariam Hassan")<small>@(analyst ? "Sharia analyst" : admin ? "Administrator" : "Investor")</small></span><a class="button secondary" asp-page="/Index">Log out</a></div>}
-else{<a class="button secondary" asp-page="/Account/Login">Log in</a>}
-</header>
-@if(Environment.IsDevelopment()) {<aside class="preview-bar" aria-label="Development preview"><span>Development-only preview · Fictional sample data</span><a asp-page="/Investor/Index">Investor</a><a asp-page="/Analyst/Queue">Scholar</a><a asp-page="/Admin/Users">Admin</a></aside>}
-<main id="main" class="container">@RenderBody()</main><footer class="site-footer">Mizan · University project · Demo actions do not persist</footer><script src="~/js/site.js" asp-append-version="true"></script>@await RenderSectionAsync("Scripts", required:false)</body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · Mizan</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/account.css" asp-append-version="true" />
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+        <a class="brand" asp-page="/Index"><span class="brand-mark" aria-hidden="true">●</span> Mizan</a>
+        @if (workspace)
+        {
+            <nav aria-label="Workspace">
+                @foreach (var link in links)
+                {
+                    var active = path.StartsWith(link.Item1.Replace("/Index", ""), StringComparison.OrdinalIgnoreCase);
+                    <a asp-page="@link.Item1" class="@(active ? "active" : "")" aria-current="@(active ? "page" : null)">@link.Item2</a>
+                }
+            </nav>
+            <div class="identity">
+                <span>@name<small>@role</small></span>
+                <span class="avatar" aria-hidden="true">@initials</span>
+                <a class="button secondary" asp-page="/Index">Log out</a>
+            </div>
+        }
+        else
+        {
+            <a class="button secondary" asp-page="/Account/Login">Log in</a>
+        }
+    </header>
+    @if (Environment.IsDevelopment())
+    {
+        <aside class="preview-bar" aria-label="Development preview">
+            <span>Development-only preview · Fictional sample data</span>
+            <a asp-page="/Investor/Index">Investor</a>
+            <a asp-page="/Analyst/Queue">Scholar</a>
+            <a asp-page="/Admin/Users">Admin</a>
+        </aside>
+    }
+    <main id="main" class="container">@RenderBody()</main>
+    <footer class="site-footer">Mizan · University project · Demo actions do not persist</footer>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

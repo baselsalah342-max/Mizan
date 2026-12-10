@@ -5,7 +5,7 @@
 <p class="notice">Demo only. These fictional statements and quotes illustrate the flow; the outcome is a sample, not a live screening.</p>
 @if(Model.Feedback is not null){<div class="feedback" role="status"><p>@Model.Feedback</p><a asp-page="Result" asp-route-ticker="@Model.Ticker">Open matching result and ruling</a></div>}
 <div class="two-columns">
-    <section class="panel" style="min-width:0"><h2>Run a screening</h2>
+    <section class="panel"><h2>Run a screening</h2>
         <div asp-validation-summary="All" role="alert"></div>
         <form method="get">
             <div class="field"><label asp-for="Ticker">Stock</label><select asp-for="Ticker" aria-describedby="stock-help">@foreach(var stock in Model.Stocks){<option value="@stock.Ticker">@stock.Company (@stock.Ticker)</option>}</select><span asp-validation-for="Ticker"></span><small id="stock-help">Choose a stock and load its available statements before previewing.</small></div>
@@ -22,7 +22,7 @@
             <button type="submit">Preview screening</button>
         </form>
     </section>
-    <section style="min-width:0"><h2>Recent manual runs</h2><p>Fictional run history; previews do not add entries.</p><div class="table-wrap"><table>
+    <section><h2>Recent manual runs</h2><p>Fictional run history; previews do not add entries.</p><div class="table-wrap"><table>
         <thead><tr><th scope="col">Stock</th><th scope="col">By</th><th scope="col">When</th><th scope="col">Outcome</th></tr></thead>
         <tbody>@foreach(var run in ResultFixtures.RecentRuns){var stock = ResultFixtures.FindStock(run.Ticker)!;
             <tr><td><a asp-page="Result" asp-route-ticker="@stock.Ticker">@stock.Company</a><small>@stock.Ticker</small></td><td>@run.By</td><td class="date">@run.Date.ToString("d MMM yyyy")</td><td><partial name="_Status" model="stock.Status" /></td></tr>

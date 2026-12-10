@@ -4,7 +4,7 @@
 <p><a asp-page="Index">← Portfolios</a></p>
 <div class="page-header">
     <div><h1>@Model.Portfolio.Name</h1><p>@Model.Portfolio.Holdings.Length holdings worth EGP @Model.Portfolio.Value.ToString("N2"). @Model.Portfolio.UnderReviewCount under review.<br />@Model.Portfolio.CompliantPercent.ToString("N1")% compliant by value · Fictional sample as of 9 Dec 2026.</p></div>
-    <div class="actions"><a class="button secondary" href="/Reports/Index?scope=portfolio&amp;portfolioId=@Model.Portfolio.Id">Generate report</a><button type="button" data-open-dialog="add-transaction">Add transaction</button></div>
+    <div class="actions"><a class="button secondary" href="/Reports/Index?scope=Portfolio&amp;target=@Model.Portfolio.Id">Generate report</a><button type="button" data-open-dialog="add-transaction">Add transaction</button></div>
 </div>
 @if (Model.Feedback is not null)
 {
@@ -35,9 +35,5 @@
 <partial name="_AddTransaction" model="Model" />
 
 @section Scripts {
-    <script>
-        document.getElementById('add-transaction').addEventListener('close', () => {
-            document.getElementById('transaction-cancelled').hidden = false;
-        });
-    </script>
+    <script src="~/js/portfolios.js" asp-append-version="true"></script>
 }

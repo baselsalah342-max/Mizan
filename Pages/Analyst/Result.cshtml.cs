@@ -15,7 +15,7 @@ public class ResultModel : PageModel
     public string? Justification { get; set; }
     public Stock Stock { get; private set; } = null!;
     public ScreeningRule[] Rules => SampleData.Rules(Stock.Ticker);
-    public int Passed => Rules.Count(rule => rule.Measured <= rule.Limit);
+    public int Passed => Rules.Count(rule => rule.Passes);
     public string? Feedback { get; private set; }
 
     public IActionResult OnGet()

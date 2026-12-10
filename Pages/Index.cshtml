@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = "Sharia stock screening";
 }
-<partial name="Account/_PublicStyles" />
+
 <div class="two-columns welcome-hero">
     <section>
         <p class="welcome-eyebrow">Sharia stock screening</p>
@@ -27,7 +27,7 @@
             <div>
                 <h2 id="example-title">@Model.ExampleStock.Company</h2>
                 <partial name="_Status" model="Model.ExampleStock.Status" />
-                <p>@Model.ExampleRules.Count(rule => rule.Measured <= rule.Limit) of @Model.ExampleRules.Count rules passed</p>
+                <p>@Model.ExampleRules.Count(rule => rule.Passes) of @Model.ExampleRules.Count rules passed</p>
             </div>
         </div>
         <p>Each ring shows a measured ratio against its rule limit. This example uses fictional data.</p>

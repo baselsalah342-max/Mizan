@@ -1,6 +1,5 @@
-using Mizan.Demo;
 
-namespace Mizan.Pages.Analyst.Statements;
+namespace Mizan.Demo;
 
 public record FinancialFigures(decimal Debt, decimal Deposits, decimal Revenue, decimal NonCompliantIncome, decimal Assets, decimal LiquidAssets);
 public record DemoStatement(string Id, string Ticker, DateOnly PeriodEnd, int Version, int? CorrectsVersion,
