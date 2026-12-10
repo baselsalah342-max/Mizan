@@ -1,0 +1,43 @@
+@page
+@model Mizan.Pages.Portfolios.DetailsModel
+@{ ViewData["Title"] = Model.Portfolio.Name; }
+<p><a asp-page="Index">← Portfolios</a></p>
+<div class="page-header">
+    <div><h1>@Model.Portfolio.Name</h1><p>@Model.Portfolio.Holdings.Length holdings worth EGP @Model.Portfolio.Value.ToString("N2"). @Model.Portfolio.UnderReviewCount under review.<br />@Model.Portfolio.CompliantPercent.ToString("N1")% compliant by value · Fictional sample as of 9 Dec 2026.</p></div>
+    <div class="actions"><a class="button secondary" href="/Reports/Index?scope=portfolio&amp;portfolioId=@Model.Portfolio.Id">Generate report</a><button type="button" data-open-dialog="add-transaction">Add transaction</button></div>
+</div>
+@if (Model.Feedback is not null)
+{
+    <div class="feedback" role="status">@Model.Feedback</div>
+}
+<div id="transaction-cancelled" class="feedback" role="status" hidden>Transaction preview cancelled. No transaction was saved.</div>
+<section aria-labelledby="holdings-title">
+    <h2 id="holdings-title">Holdings</h2>
+    <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Stock</th><th scope="col" class="number">Quantity</th><th scope="col" class="number">Average price</th><th scope="col" class="number">Last price</th><th scope="col" class="number">Value (EGP)</th><th scope="col">Status</th></tr></thead>
+        <tbody>@foreach (var holding in Model.Portfolio.Holdings)
+        {
+            <tr><td><a href="/Stocks/Details?ticker=@holding.Ticker">@holding.Ticker</a><small>@holding.Stock.Company</small></td><td class="number">@holding.Quantity.ToString("N0")</td><td class="number">@holding.AveragePrice.ToString("N2")</td><td class="number">@holding.Stock.Price.ToString("N2")</td><td class="number">@holding.Value.ToString("N2")</td><td><partial name="_Status" model="holding.Stock.Status" /></td></tr>
+        }</tbody>
+    </table></div>
+</section>
+<section aria-labelledby="transactions-title">
+    <h2 id="transactions-title">Transactions</h2>
+    <p>Recent fictional transactions; not a complete trade ledger.</p>
+    <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Date</th><th scope="col">Stock</th><th scope="col">Type</th><th scope="col" class="number">Quantity</th><th scope="col" class="number">Unit price (EGP)</th></tr></thead>
+        <tbody>@foreach (var transaction in Model.Portfolio.Transactions)
+        {
+            <tr><td class="date">@transaction.Date.ToString("d MMM yyyy")</td><td>@transaction.Stock.Company<small>@transaction.Ticker</small></td><td>@transaction.Type</td><td class="number">@transaction.Quantity.ToString("N0")</td><td class="number">@transaction.UnitPrice.ToString("N2")</td></tr>
+        }</tbody>
+    </table></div>
+</section>
+<partial name="_AddTransaction" model="Model" />
+
+@section Scripts {
+    <script>
+        document.getElementById('add-transaction').addEventListener('close', () => {
+            document.getElementById('transaction-cancelled').hidden = false;
+        });
+    </script>
+}

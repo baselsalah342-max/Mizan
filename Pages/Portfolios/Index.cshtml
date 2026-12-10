@@ -1,0 +1,35 @@
+@page
+@model Mizan.Pages.Portfolios.IndexModel
+@{ ViewData["Title"] = "Portfolios"; }
+<div class="page-header">
+    <div><h1>Portfolios</h1><p>Create portfolios to group holdings and track how compliant each one is.</p></div>
+    <a class="button" asp-page="Index" asp-route-create="true">New portfolio</a>
+</div>
+@if (Model.Feedback is not null)
+{
+    <div class="feedback" role="status">@Model.Feedback</div>
+}
+@if (Model.ShowCreate)
+{
+    <section class="panel" aria-labelledby="create-title">
+        <h2 id="create-title">New portfolio preview</h2>
+        <p>Try a name for a fictional portfolio. This preview does not save anything.</p>
+        <form method="post" asp-page-handler="Create">
+            <div asp-validation-summary="ModelOnly" role="alert"></div>
+            <div class="field"><label asp-for="Name">Portfolio name</label><input asp-for="Name" maxlength="80" required autofocus /><span asp-validation-for="Name"></span></div>
+            <div class="actions"><a class="button secondary" asp-page="Index">Cancel</a><button type="submit">Preview portfolio</button></div>
+        </form>
+    </section>
+}
+<div class="table-wrap section">
+    <table>
+        <caption class="muted">Fictional sample portfolios · Values in EGP as of 9 Dec 2026</caption>
+        <thead><tr><th scope="col">Portfolio</th><th scope="col" class="number">Holdings</th><th scope="col" class="number">Value (EGP)</th><th scope="col" class="number">Compliant by value</th><th scope="col">Created</th></tr></thead>
+        <tbody>
+        @foreach (var portfolio in Model.Portfolios)
+        {
+            <tr><td><a asp-page="Details" asp-route-id="@portfolio.Id">@portfolio.Name</a></td><td class="number">@portfolio.Holdings.Length</td><td class="number">@portfolio.Value.ToString("N2")</td><td class="number">@portfolio.CompliantPercent.ToString("N1")%</td><td class="date">@portfolio.Created.ToString("d MMM yyyy")</td></tr>
+        }
+        </tbody>
+    </table>
+</div>
