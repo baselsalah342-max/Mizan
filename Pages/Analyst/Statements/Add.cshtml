@@ -1,0 +1,30 @@
+@page
+@model Mizan.Pages.Analyst.Statements.AddModel
+@{ ViewData["Title"] = "Add financial statement"; }
+<div class="page-header"><div><h1>Add financial statement</h1><p>Enter six financial figures in EGP to preview a statement or a correction.</p></div></div>
+<div class="notice">Fictional preview only. Submitting validates the figures; it does not save a statement or trigger screening.</div>
+@if (Model.Feedback is not null) { <div class="feedback" role="status">@Model.Feedback</div> }
+<form method="post" class="panel">
+    <div asp-validation-summary="All" role="alert"></div>
+    <div class="three-columns">
+        <div class="field"><label asp-for="Input.Company">Company</label><select asp-for="Input.Company"><option value="">Select company</option>@foreach (var company in SampleData.Stocks) { <option value="@company.Ticker">@company.Company</option> }</select><span asp-validation-for="Input.Company"></span></div>
+        <div class="field"><label asp-for="Input.PeriodEnd">Period end</label><input asp-for="Input.PeriodEnd" type="date" min="2000-01-01" max="@DateTime.UtcNow.ToString("yyyy-MM-dd")" /><span asp-validation-for="Input.PeriodEnd"></span></div>
+        <div class="field"><label asp-for="Input.CorrectsId">This statement</label><select asp-for="Input.CorrectsId" aria-describedby="correction-help"><option value="">New statement · Version 1</option>@foreach (var statement in Model.CorrectionChoices) { <option value="@statement.Id">Corrects Version @statement.Version · @statement.Ticker · @statement.PeriodEnd.ToString("d MMM yyyy")</option> }</select><span asp-validation-for="Input.CorrectsId"></span></div>
+    </div>
+    <p id="correction-help">A correction must reference the current version for the same company and period. Choose a statement on the <a asp-page="Index">statement list</a> to prefill its figures.</p>
+    <h2>Figures</h2>
+    <div class="table-wrap">
+        <table><caption class="muted">All six figures are required and must be nonnegative.</caption>
+            <thead><tr><th scope="col">Metric</th><th scope="col">Unit</th><th scope="col" class="number">Value</th></tr></thead>
+            <tbody>
+                <tr><th scope="row"><label asp-for="Input.Debt">Interest-bearing debt</label></th><td>EGP</td><td><input asp-for="Input.Debt" class="number" type="number" min="0" max="1000000000000000" step="0.01" aria-describedby="Debt-error" /><span id="Debt-error" asp-validation-for="Input.Debt"></span></td></tr>
+                <tr><th scope="row"><label asp-for="Input.Deposits">Interest-bearing deposits</label></th><td>EGP</td><td><input asp-for="Input.Deposits" class="number" type="number" min="0" max="1000000000000000" step="0.01" aria-describedby="Deposits-error" /><span id="Deposits-error" asp-validation-for="Input.Deposits"></span></td></tr>
+                <tr><th scope="row"><label asp-for="Input.Revenue">Total revenue</label></th><td>EGP</td><td><input asp-for="Input.Revenue" class="number" type="number" min="0" max="1000000000000000" step="0.01" aria-describedby="Revenue-error" /><span id="Revenue-error" asp-validation-for="Input.Revenue"></span></td></tr>
+                <tr><th scope="row"><label asp-for="Input.NonCompliantIncome">Non-compliant income</label></th><td>EGP</td><td><input asp-for="Input.NonCompliantIncome" class="number" type="number" min="0" max="1000000000000000" step="0.01" aria-describedby="NonCompliantIncome-error" /><span id="NonCompliantIncome-error" asp-validation-for="Input.NonCompliantIncome"></span></td></tr>
+                <tr><th scope="row"><label asp-for="Input.Assets">Total assets</label></th><td>EGP</td><td><input asp-for="Input.Assets" class="number" type="number" min="0" max="1000000000000000" step="0.01" aria-describedby="Assets-error" /><span id="Assets-error" asp-validation-for="Input.Assets"></span></td></tr>
+                <tr><th scope="row"><label asp-for="Input.LiquidAssets">Liquid assets</label></th><td>EGP</td><td><input asp-for="Input.LiquidAssets" class="number" type="number" min="0" max="1000000000000000" step="0.01" aria-describedby="LiquidAssets-error" /><span id="LiquidAssets-error" asp-validation-for="Input.LiquidAssets"></span></td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="actions"><button type="submit">Preview statement</button><a class="button secondary" asp-page="Index">Cancel</a></div>
+</form>

@@ -1,0 +1,14 @@
+@model Mizan.Pages.Analyst.Statements.FinancialFigures
+<div class="table-wrap">
+    <table><caption class="muted">Fictional statement figures in EGP</caption>
+        <thead><tr><th scope="col">Metric</th><th scope="col">Unit</th><th scope="col" class="number">Value</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">Interest-bearing debt</th><td>EGP</td><td class="number">@Model.Debt.ToString("N2")</td></tr>
+            <tr><th scope="row">Interest-bearing deposits</th><td>EGP</td><td class="number">@Model.Deposits.ToString("N2")</td></tr>
+            <tr><th scope="row">Total revenue</th><td>EGP</td><td class="number">@Model.Revenue.ToString("N2")</td></tr>
+            <tr><th scope="row">Non-compliant income</th><td>EGP</td><td class="number">@Model.NonCompliantIncome.ToString("N2")</td></tr>
+            <tr><th scope="row">Total assets</th><td>EGP</td><td class="number">@Model.Assets.ToString("N2")</td></tr>
+            <tr><th scope="row">Liquid assets</th><td>EGP</td><td class="number">@Model.LiquidAssets.ToString("N2")</td></tr>
+        </tbody>
+    </table>
+</div>

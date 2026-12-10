@@ -1,0 +1,34 @@
+@page
+@model Mizan.Pages.Analyst.Statements.IndexModel
+@{ ViewData["Title"] = "Financial statements"; }
+<div class="page-header">
+    <div><h1>Financial statements</h1><p>Statements feed every screening. Corrections create a new version.</p></div>
+    <a class="button" asp-page="Add">Add statement</a>
+</div>
+<div asp-validation-summary="All" role="alert"></div>
+<form method="get" class="filters">
+    <div class="field"><label asp-for="Company">Company</label><select asp-for="Company"><option value="">All companies</option>@foreach (var company in SampleData.Stocks) { <option value="@company.Ticker">@company.Company</option> }</select></div>
+    <button type="submit">Apply filter</button><a asp-page="Index">Reset</a>
+</form>
+<div class="table-wrap">
+    <table><caption class="muted">Fictional financial statements · Select a period to inspect its version</caption>
+        <thead><tr><th scope="col">Company</th><th scope="col" class="date">Period end</th><th scope="col" class="number">Version</th><th scope="col">Corrects</th><th scope="col">Submitted by</th><th scope="col" class="date">Submitted</th><th scope="col">State</th></tr></thead>
+        <tbody>@foreach (var row in Model.Rows)
+        {
+            <tr><td>@row.Company</td><td class="date"><a asp-page="Index" asp-route-Company="@Model.Company" asp-route-Statement="@row.Id" asp-fragment="selected-statement" aria-label="Inspect @row.Label">@row.PeriodEnd.ToString("d MMM yyyy")</a></td><td class="number">@row.Version</td><td>@(row.CorrectsVersion is { } version ? $"Version {version}" : "—")</td><td>@row.SubmittedBy</td><td class="date">@row.Submitted.ToString("d MMM yyyy")</td><td><partial name="_Status" model="row.State" /></td></tr>
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="7" class="empty">No sample statements match this company.</td></tr> }
+        </tbody>
+    </table>
+</div>
+<p>Showing all @Model.Rows.Count matching fictional statements. This preview has no additional pages.</p>
+@if (Model.Selected is { } selected)
+{
+    <section id="selected-statement" class="section" aria-labelledby="selected-heading">
+        <div class="page-header"><div><h2 id="selected-heading">@selected.Label</h2><partial name="_Status" model="selected.State" /></div>
+        @if (selected.IsCurrent) { <a class="button" asp-page="Add" asp-route-corrects="@selected.Id">Preview correction</a> }
+        </div>
+        @if (!selected.IsCurrent) { <p>This archived version is read-only. Select the current version to preview a correction.</p> }
+        <partial name="_Figures" model="selected.Figures" />
+    </section>
+}
