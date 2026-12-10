@@ -4,13 +4,13 @@
 
 Deliver the approved Mizan frontend in a single coordinated run. The lead integrates small tasks locally and hands over one runnable app for the user's manual testing. See [AGENTS.md](../AGENTS.md) for the working agreement.
 
-The visual reference is [design/UI_UX.pdf](../design/UI_UX.pdf). The canonical inventory below covers the 22 application screens in the approved handoff, including the Add transaction modal and the separate Scholar and Admin standards views. Verify it against the PDF in the repository during FE-00. Foundations pages in the PDF define reusable styles and components. They do not require public routes. Routes below are the agreed starting map; reuse equivalent routes if the project already provides them.
+The visual reference is [.design/UI_UX.pdf](../.design/UI_UX.pdf). The canonical inventory below covers the 22 application screens in the approved handoff, including the Add transaction modal and the separate Scholar and Admin standards views. Verify it against the PDF in the repository during FE-00. Foundations pages in the PDF define reusable styles and components. They do not require public routes. Routes below are the agreed starting map; reuse equivalent routes if the project already provides them.
 
 ## Task board
 
 | ID | Depends on | Scope and file ownership | Acceptance checks |
 | --- | --- | --- | --- |
-| FE-00 | — | **Lead — inventory and baseline.** Inspect Git, `design/UI_UX.pdf`, SDK, and existing project. Own baseline housekeeping and this task board. | Confirm the PDF is readable, reconcile the screen inventory, identify existing work, and create a local baseline only if the initialized repo has no commit and needs one. |
+| FE-00 | — | **Lead — inventory and baseline.** Inspect Git, `.design/UI_UX.pdf`, SDK, and existing project. Own baseline housekeeping and this task board. | Confirm the PDF is readable, reconcile the screen inventory, identify existing work, and create a local baseline only if the initialized repo has no commit and needs one. |
 | FE-01 | FE-00 | **Shared shell and components.** Own the project scaffold if needed, `Program.cs`, `Pages/Shared/`, shared imports/start files, base CSS and the shared fixture setup. | App builds and starts. Public/account and signed-in layouts, role navigation, form controls, status pills, tables, and spacing are consumable by feature tasks. Shared demo role entry points are explicitly labeled and development-only when live auth is absent. |
 | FE-02 | FE-01 | **Welcome, Login, Register.** Own `Pages/Index.cshtml` and `Pages/Account/`. | Implement Welcome, Sign in and Create account. Navigation works, investor registration keeps Risk level optional, and form validation shows useful field errors. No demo screen claims a real account was created. |
 | FE-03 | FE-01 | **Investor Dashboard and stock screening.** Own `Pages/Investor/` and `Pages/Stocks/`. | Implement the Dashboard, Stock screener and Stock details. Opening a sample stock shows the matching result, rule details and activities. Check search, filters where shown, status and price formatting, and links from the dashboard. |
@@ -51,3 +51,9 @@ Tasks may create feature-specific partials, scripts, and fixture files under the
 ## Final handoff
 
 Report the app project and run command, task and screen coverage, actual build and smoke-test results, local commit hashes, the manual checklist, and any blocked or unverified items. Keep the completed front end in the local repository. The user handles any later submission or push.
+
+## Completed run status
+
+All tasks FE-00 through FE-11 are **done** for implementation and automated checks; final user acceptance is pending. FE-00/01 used baseline `f9eaace`; the final integrated code is `c6c7831`. See [the handoff](frontend-handoff.md) for each task's actual integrated commit hash, all 22 screen states, outcomes and discussion points.
+
+Final results: `dotnet build` passed with zero warnings/errors; the delivered run script starts the app; 165 Development HTTP requests and 44 Production requests passed. Chromium checked every route at 1440/390/320px plus modal, keyboard and validation interactions, with no page overflow or JavaScript errors. No frontend blockers remain. Authentication, SQL Server and persistence remain outside scope.

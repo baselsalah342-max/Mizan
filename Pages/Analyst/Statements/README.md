@@ -4,9 +4,9 @@ The approved reference is PDF pages 20–22. The development-only role gate is p
 
 The PDF's page 22 example corrects Cairo Logistics version 1 for 30 Sep 2026, while page 21 only lists its 31 Dec 2025 version. The implemented correction must match a current statement's company and period; selecting Preview correction prefills that actual statement. Archived versions remain inspectable but cannot be corrected directly. A new statement cannot duplicate an existing company/period.
 
-The PDF claims 38 statements while displaying five. This feature provides precisely the five fictional rows, honestly labeled without inactive pagination. Activity fixtures include the PDF's Memphis Brewing example locally because the shared stock fixture does not contain that company.
+The PDF claims 38 statements while displaying five. This feature provides precisely the five fictional rows, honestly labeled without inactive pagination. FE-11 includes Memphis Brewing in the shared eight-stock fixture and moves activity/statement fixtures into Demo/.
 
-The requested Add activity interaction is an inline preview form reached by a working link. Server validation checks known companies and classifications, a nonblank description, 0–100% revenue share and a nonfuture date. The table contains selected example activities, not an exhaustive revenue allocation, so shares are validated individually.
+The requested Add activity interaction is an inline preview form reached by a working link. Server validation checks known companies and classifications, a nonblank description, 0–100% revenue share and a nonfuture date. The shared breakdown now covers each sample stock; previewed additions do not modify it. Shares are validated individually.
 
 Statement metrics are required decimal amounts from zero to 1 quadrillion EGP. Non-compliant income cannot exceed revenue; liquid assets and interest-bearing deposits cannot exceed total assets. Debt is not capped at assets because liabilities can exceed assets. Period and activity dates accept 1 Jan 2000 through the UTC date of the request. Zero totals are accepted as requested; this feature never divides them or calculates screening ratios.
 
