@@ -1,0 +1,9 @@
+@page
+@model Mizan.Pages.Alerts.IndexModel
+@{ ViewData["Title"] = "Alerts"; }
+<div class="page-header"><div><h1>Alerts</h1><p>Changes in compliance status for stocks you hold.</p></div></div>
+@if(Model.Feedback is not null){<div class="notice" role="status">@Model.Feedback</div>}
+<nav class="tabs" aria-label="Alert states">@foreach(var state in new[]{"Open","Handled","Dismissed"}){<a asp-page="Index" asp-route-state="@state" aria-current="@(Model.State == state ? "page" : null)">@state @Mizan.Pages.Alerts.IndexModel.All.Count(a => a.State == state)</a>}</nav>
+<div class="table-wrap"><table><thead><tr><th>Stock</th><th>Portfolio</th><th>Change</th><th>Raised</th><th>Actions</th></tr></thead><tbody>
+@foreach(var alert in Model.Rows){var stock = SampleData.Stocks.Single(s => s.Ticker == alert.Ticker);<tr><td><a asp-page="/Stocks/Details" asp-route-ticker="@stock.Ticker">@stock.Ticker</a><small>@stock.Company</small></td><td><a asp-page="/Portfolios/Details" asp-route-id="@alert.PortfolioId">@alert.Portfolio</a></td><td><partial name="_Status" model="alert.Before"/> <span class="muted">to</span> <partial name="_Status" model="alert.After"/></td><td class="date">@alert.Raised</td><td>@if(alert.State == "Open"){<form method="post" class="actions"><input type="hidden" name="id" value="@alert.Id"/><button class="secondary" name="action" value="Handled">Mark handled</button><button class="secondary" name="action" value="Dismissed">Dismiss</button></form>}else{<span class="muted">@alert.State</span>}</td></tr>}
+</tbody></table></div><p>Sample alert history. A handled alert would stay in your history. Dismissed alerts would be archived after 30 days in the full application.</p>
