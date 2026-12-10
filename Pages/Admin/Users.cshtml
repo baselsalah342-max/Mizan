@@ -1,0 +1,32 @@
+@page
+@model Mizan.Pages.Admin.UsersModel
+@{ ViewData["Title"] = "Users"; }
+<div class="page-header"><div><h1>Users</h1><p>Manage who can sign in and what they can do.</p></div><a class="button" asp-page="Users" asp-route-invite="true">Invite user</a></div>
+@if (Model.Feedback is not null) { <div class="feedback" role="status">@Model.Feedback</div> }
+<div asp-validation-summary="All" role="alert"></div>
+<form method="get" class="filters">
+    <div class="field"><label asp-for="Search">Search</label><input asp-for="Search" placeholder="Name or email" maxlength="100" /></div>
+    <div class="field"><label asp-for="Role">Role</label><select asp-for="Role"><option value="">Any role</option>@foreach(var role in UsersFixtures.Roles) { <option>@role</option> }</select></div>
+    <div class="field"><label asp-for="Status">Status</label><select asp-for="Status"><option value="">Any status</option><option>Active</option><option>Suspended</option></select></div>
+    <button type="submit">Apply filters</button><a asp-page="Users">Reset</a>
+</form>
+@if (Model.ShowForm)
+{
+<section class="panel section" aria-labelledby="user-form-title"><h2 id="user-form-title">@(Model.Input.Id.HasValue ? "Edit user preview" : "Invite user preview")</h2><p>Fictional users only. No invitation will be sent and no account will change.</p>
+<form method="post" asp-page-handler="Save"><input type="hidden" asp-for="Input.Id" />
+<div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" maxlength="80" /><span asp-validation-for="Input.Name"></span></div>
+<div class="field"><label asp-for="Input.Email">Email</label><input asp-for="Input.Email" type="email" maxlength="160" /><span asp-validation-for="Input.Email"></span></div>
+<div class="field"><label asp-for="Input.Role">Role</label><select asp-for="Input.Role">@foreach(var role in UsersFixtures.Roles) { <option>@role</option> }</select><span asp-validation-for="Input.Role"></span></div>
+<div class="actions"><button type="submit">Preview @(Model.Input.Id.HasValue ? "edit" : "invitation")</button><a asp-page="Users">Cancel</a></div>
+</form></section>
+}
+<section class="section" aria-label="Sample users">
+<div class="table-wrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col" class="date">Created</th><th scope="col">Actions</th></tr></thead><tbody>
+@foreach(var user in Model.Users)
+{
+<tr><td>@user.Name</td><td>@user.Email</td><td>@user.Role</td><td><partial name="_Status" model="user.Status" /></td><td class="date">@user.Created.ToString("d MMM yyyy")</td><td class="actions"><div class="actions"><a class="button secondary" asp-page="Users" asp-route-edit="@user.Id">Edit<span class="muted"> preview</span></a><form method="post" asp-page-handler="Suspend"><input type="hidden" name="id" value="@user.Id" /><button type="submit" class="danger" disabled="@(user.Status == "Suspended")" aria-label="Preview suspension for @user.Name">Suspend</button></form></div></td></tr>
+}
+</tbody></table>
+@if (Model.Users.Count == 0) { <div class="empty">No users match these filters. <a asp-page="Users">Clear filters</a>.</div> }
+</div><div class="pagination"><span>Showing @Model.Users.Count fictional sample users</span><span>All sample results shown</span></div>
+</section>
