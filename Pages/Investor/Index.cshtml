@@ -1,0 +1,30 @@
+@page
+@model Mizan.Pages.Investor.IndexModel
+@using System.Globalization
+@{ ViewData["Title"] = "Dashboard"; }
+<div class="notice">Illustrative dashboard snapshot · Fictional holdings and transactions. Portfolio pages use their own demo snapshot; no live balances or market data.</div>
+<div class="two-columns">
+    <section><h1>Good morning, Mariam.</h1><p>This sample snapshot is @Model.CompliantPercent.ToString("0.0")% compliant by value. Review holdings awaiting a ruling or marked non-compliant below.</p><p>Illustrative portfolio value<br /><strong style="font-size:40px;color:var(--text)">EGP @Model.TotalValue.ToString("N2")</strong></p><div class="actions"><a class="button" href="/Portfolios/Index?create=true">New portfolio</a><a class="button secondary" href="/Alerts/Index">Open alerts</a></div></section>
+    <section aria-label="Illustrative compliance by value">
+        <div class="ring-chart" role="img" aria-label="@Model.CompliantPercent.ToString("0.0") percent compliant by value" style="background:conic-gradient(var(--sage) 0 @(Model.CompliantPercent.ToString(CultureInfo.InvariantCulture))%, var(--line) @(Model.CompliantPercent.ToString(CultureInfo.InvariantCulture))%)"><div><strong>@Model.CompliantPercent.ToString("0.0")%</strong><small>compliant by value</small></div></div>
+        <dl style="display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px">@foreach (var status in new[] { "Compliant", "Under review", "Non-compliant" }) { <dt><partial name="_Status" model="status" /></dt><dd class="number" style="margin:0">EGP @Model.ValueFor(status).ToString("N2")</dd> }</dl>
+    </section>
+</div>
+<div class="metrics">
+    <div class="metric"><small>Illustrative holdings</small><strong>@Model.Holdings.Count</strong><small>Across @Model.PortfolioCount portfolios</small></div>
+    <div class="metric"><small>Needs attention</small><strong>@Model.Attention.Count()</strong><small>Review sample holding statuses</small></div>
+    <div class="metric"><small>Needs a ruling</small><strong>@Model.UnderReview</strong><small>Under review in this snapshot</small></div>
+    <div class="metric"><small>Active standard</small><strong>AAOIFI</strong><small>Version 2024 · Sample</small></div>
+</div>
+<section><h2>Holdings that need attention</h2><div class="table-wrap"><table><thead><tr><th scope="col">Stock</th><th scope="col">Portfolio</th><th scope="col" class="number">Value (EGP)</th><th scope="col">Status</th></tr></thead><tbody>
+@foreach (var holding in Model.Attention)
+{
+    <tr><td><a asp-page="/Stocks/Details" asp-route-ticker="@holding.Ticker">@holding.Ticker</a><small>@holding.Stock.Company</small></td><td><a href="/Portfolios/Details?id=@holding.PortfolioId">@holding.Portfolio</a></td><td class="number">@holding.Value.ToString("N2")</td><td><partial name="_Status" model="holding.Stock.Status" /></td></tr>
+}
+</tbody></table></div></section>
+<section><h2>Recent transactions</h2><p>Illustrative history · No transactions were placed.</p><div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Stock</th><th scope="col">Type</th><th scope="col" class="number">Quantity</th><th scope="col" class="number">Unit price (EGP)</th><th scope="col">Portfolio</th></tr></thead><tbody>
+@foreach (var transaction in Model.Transactions)
+{
+    <tr><td class="date"><time datetime="@transaction.Date.ToString("yyyy-MM-dd")">@transaction.Date.ToString("d MMM yyyy", CultureInfo.InvariantCulture)</time></td><td><a asp-page="/Stocks/Details" asp-route-ticker="@transaction.Ticker">@transaction.Company</a></td><td>@transaction.Type</td><td class="number">@transaction.Quantity</td><td class="number">@transaction.UnitPrice.ToString("N2")</td><td><a href="/Portfolios/Details?id=@transaction.PortfolioId">@transaction.Portfolio</a></td></tr>
+}
+</tbody></table></div></section>

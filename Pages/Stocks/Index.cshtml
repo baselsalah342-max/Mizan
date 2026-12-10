@@ -1,0 +1,34 @@
+@page
+@model Mizan.Pages.Stocks.IndexModel
+@{ ViewData["Title"] = "Stock screener"; }
+<header class="page-header"><div><h1>Stock screener</h1><p>Search fictional sample stocks and see how each one measures against the active standard.</p></div></header>
+<form method="get">
+    <div asp-validation-summary="All" role="alert"></div>
+    <div class="filters">
+        <div class="field"><label asp-for="Search">Search</label><input asp-for="Search" placeholder="Ticker or company name" maxlength="100" /></div>
+        <div class="field"><label asp-for="Sector">Sector</label><select asp-for="Sector"><option value="">All sectors</option>@foreach (var sector in Model.Sectors) { <option value="@sector">@sector</option> }</select></div>
+        <div class="field"><label asp-for="Status">Status</label><select asp-for="Status"><option value="">Any status</option>@foreach (var status in Model.Statuses) { <option value="@status">@status</option> }</select></div>
+        <div class="field"><label asp-for="Standard">Standard</label><select asp-for="Standard"><option value="AAOIFI v2024">AAOIFI v2024</option></select></div>
+        <button type="submit">Apply filters</button><a href="/Stocks/Index">Reset</a>
+    </div>
+</form>
+@if (Model.ModelState.IsValid)
+{
+    @if (Model.Results.Count == 0)
+    {
+        <div class="panel empty"><h2>No matching stocks</h2><p>Try a different company, ticker, sector or status.</p><a href="/Stocks/Index">Clear filters</a></div>
+    }
+    else
+    {
+        <div class="table-wrap"><table><caption class="muted">Fictional stocks · Prices in EGP · Daily changes are illustrative</caption><thead><tr><th scope="col">Stock</th><th scope="col">Sector</th><th scope="col" class="number">Price (EGP)</th><th scope="col" class="number">Change</th><th scope="col">Rules passed</th><th scope="col">Status</th></tr></thead><tbody>
+        @foreach (var stock in Model.Results)
+        {
+            var rules = SampleData.Rules(stock.Ticker);
+            var passed = rules.Count(Mizan.Pages.Stocks.StockPreviewData.Passes);
+            var change = Mizan.Pages.Stocks.StockPreviewData.DailyChange(stock.Ticker);
+            <tr><td><a asp-page="/Stocks/Details" asp-route-ticker="@stock.Ticker">@stock.Ticker</a><small>@stock.Company</small></td><td>@stock.Sector</td><td class="number">@stock.Price.ToString("N2")</td><td class="number">@change.ToString("+0.0;-0.0;0.0")%</td><td><span>@passed of @rules.Length</span><div class="rule-bar" aria-hidden="true"><span style="width: @(passed * 100 / rules.Length)%"></span></div></td><td><partial name="_Status" model="stock.Status" /></td></tr>
+        }
+        </tbody></table></div>
+        <p class="pagination">Showing @Model.Results.Count of @SampleData.Stocks.Length sample stocks · All results on this page</p>
+    }
+}
