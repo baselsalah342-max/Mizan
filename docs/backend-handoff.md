@@ -106,8 +106,11 @@ To restore the delivered backup, copy it into SQL Server's readable backup direc
 
 ```bash
 docker cp submission/Mizan.bak sqlserver:/var/opt/mssql/backup/Mizan.bak
+docker exec -u 0 sqlserver chown mssql:root /var/opt/mssql/backup/Mizan.bak
+docker exec -u 0 sqlserver chmod 640 /var/opt/mssql/backup/Mizan.bak
 ./scripts/sql.sh master database/restore-test.sql
 ./scripts/sql.sh MizanRestoreTest database/verify.sql
+./scripts/sql.sh MizanRestoreTest database/tests/reads.sql
 ```
 
 The backup is a local submission artifact ignored by Git. Keep it with the four required SQL files and the runnable GUI source when preparing the course submission.
@@ -198,3 +201,47 @@ Both passed. The backup source never ran the mutating test suites. Test database
 Frontend regression: `./scripts/run-demo.sh` built successfully with **0 warnings / 0 errors**, started Development on port 5100, and `python scripts/smoke.py` passed **165 requests**. Production started using the existing local ASP.NET runtime on port 5101 and `python scripts/smoke.py --base http://localhost:5101 --production` passed **44 requests**. The global SDK still lacks ASP.NET Core; the delivered run script handles the existing local runtime. A premature Development smoke attempt before startup and a direct Production launch with the incomplete global runtime failed; both were rerun successfully using the documented startup path. Browser/pixel/accessibility checks were not rerun because frontend code was unchanged; prior results are in the frontend handoff.
 
 Final manual acceptance remains with the user: run the GUI and follow the frontend checklist, inspect a stock and owned portfolio in SQL, try a rejected purchase/report on a disposable test database, restore the exported backup under a new name, and compare counts. SQL Server integration, real authentication, automated feeds/jobs and actual report files remain separate work. Lab-engine compatibility and user manual acceptance are unverified.
+
+## Actual backup and restore (DB-04)
+
+The full COPY_ONLY backup with CHECKSUM and compression completed successfully after DB-03. SQL Server processed 970 pages; `RESTORE VERIFYONLY WITH CHECKSUM` reported a valid backup. The exported artifact is **`submission/Mizan.bak`**, **921,600 bytes**, intentionally ignored by Git. SHA-256:
+
+```text
+c7c75cb4e2ebae276d95ca03f79c1efdf31b277067f5f8798801fe93c0ae41e6
+```
+
+The exported file was copied back into the container and restored, so the tested restore used the delivered artifact. Copying back initially changed file ownership and SQL Server rejected access before restoring anything. Correcting ownership to `mssql:root` and mode `640` resolved it; those commands are included above. The corrected restore completed successfully as **`MizanRestoreTest`**, with separate `.mdf` and `.ldf` paths and no overwrite of an existing database.
+
+Actual successful commands, after the backup/export commands already listed:
+
+```bash
+docker cp submission/Mizan.bak sqlserver:/var/opt/mssql/backup/Mizan.bak
+docker exec -u 0 sqlserver chown mssql:root /var/opt/mssql/backup/Mizan.bak
+docker exec -u 0 sqlserver chmod 640 /var/opt/mssql/backup/Mizan.bak
+./scripts/sql.sh master database/restore-test.sql > /tmp/mizan-restore-results.txt 2>&1
+./scripts/sql.sh MizanRestoreTest database/verify.sql > /tmp/mizan-restore-verify.txt 2>&1
+./scripts/sql.sh MizanRestoreTest database/tests/reads.sql > /tmp/mizan-restore-reads.txt 2>&1
+sha256sum submission/Mizan.bak
+docker exec sqlserver sha256sum /var/opt/mssql/backup/Mizan.bak
+```
+
+Both checksum commands returned the value above. Every restored table count equals its pristine source count: **21 tables, 1,730 rows total**. The restored database passed every `verify.sql` check, both DBCC commands, and all screen read procedures; all 36 installed procedures and the activity input type were present. Source and restore are ONLINE at compatibility level 170 on SQL Server `17.0.5065.9`. Backup metadata confirms `is_copy_only=1` and `has_backup_checksums=1`.
+
+No SQL execution, backup or restore blocker remains. A restore to the course lab is unverified because its engine version is unknown. A SQL Server 2025 backup cannot restore onto an older engine; use the scripts on an appropriate instance and produce a compatible backup there if the lab requires an older version. The existing `.NET 10` GUI source was preserved, and no remote was added or push performed. The pre-existing untracked `docs/backend-tasks.md` remains untouched and outside the task commits.
+
+## Task status and local integration commits
+
+Each worker used an isolated local worktree. The lead reviewed and integrated the following actual commits onto the original `main` branch; worker hashes differ from these cherry-picked integration hashes.
+
+| Task | Outcome / principal files | Integration commit |
+| --- | --- | --- |
+| DB-00A | Connection and scratch database test passed; `docs/sql-server-environment.md` | `1bb7648` · `docs: verify local SQL Server environment` |
+| DB-00B | Empty-database DDL and integrity passed; `database/schema.sql`, `docs/schema-decisions.md` | `32e23c3` · `feat: define Mizan SQL Server schema` |
+| DB-00C | All 22 screen states mapped; initial `docs/backend-handoff.md` inventory | `7de20ee` · `docs: map Phase 1 SQL to approved screens` |
+| DB-01 | All 21 tables seeded, repeatability and business checks passed; `database/seed.sql`, `docs/seed-cases.md` | `c682dcc` · `feat: seed reproducible Mizan classroom data` |
+| DB-02A | 13 Investor/read procedures and 39 rejections tested; `database/fragments/investor.sql`, `database/tests/investor.sql` | `57fb3a9` · `feat: add tested investor SQL procedures` |
+| DB-02B | 23 staff procedures/type and 37 rejections tested; `database/fragments/staff.sql`, `database/tests/staff.sql` | `ac2ff53` · `feat: add scholar and admin SQL procedures` |
+| DB-03 | Combined queries, four fresh test suites and pristine checks passed; `database/queries.sql`, `database/verify.sql`, tests and runners | `a13f376` · `test: integrate and verify Mizan database workflows` |
+| DB-04 | Exported backup restored and validated; backup/restore scripts, README and final handoff | Final local commit titled `docs: deliver verified Mizan database backup`; exact hash is reported in the final response and `git log -1 --oneline`. |
+
+For the project discussion, explain why a rule evaluation uses two composite FKs to enforce one standard, why a trade and cached holding update are atomic, and why a historical screening links immutable statement/activity versions. The verification script independently replays costs rather than trusting cached totals. The full activity input is simply a small table of rows submitted together, with a 100% total checked before saving its next version.

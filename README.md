@@ -67,6 +67,21 @@ All **44 production requests** passed: public pages remain available, preview en
 4. Admin: inspect Users and their preview actions, Companies and sectors, and Stocks and prices. Confirm Standards and rules / Recent rulings have no mutation controls.
 5. Desktop and narrow widths: check tab order, focus, wrapped descriptions/justifications, intact dates, table scrolling, and spacing between Limit/Result and Share/Classification. Confirm all simulated feedback is clear.
 
-All 22 approved screen states are covered. Final user acceptance, other browser engines and a full screen-reader audit remain unverified. No real accounts, persistence, SQL Server, financial feeds or report files are implemented. There are no outstanding frontend build or interaction blockers.
+All 22 approved screen states are covered. Final user acceptance, other browser engines and a full screen-reader audit remain unverified. No real accounts, frontend persistence, financial feeds or report files are implemented. There are no outstanding frontend build or interaction blockers. The separate Phase 1 SQL Server submission is complete; the GUI continues to use its existing fixtures.
 
 See [screen coverage, task outcomes and commit hashes](docs/frontend-handoff.md), [the task plan](docs/frontend-tasks.md), and [design conflict decisions](docs/design-decisions.md). The approved source is `.design/UI_UX.pdf`; it remains local and ignored. No remote was added and nothing was pushed.
+
+## Phase 1 SQL Server submission
+
+The four reproducibility files are `database/schema.sql`, `database/seed.sql`, `database/queries.sql` and `database/verify.sql`. The tested local backup is `submission/Mizan.bak` (ignored by Git). All 21 modeled tables contain fictional data; every agreed major table has at least 40 rows. The restored copy passed count, business-rule, integrity and screen-query checks.
+
+The existing Docker container runs SQL Server 2025; the backup requires SQL Server 2025 or newer. See the [backend handoff](docs/backend-handoff.md) for exact counts, screen/procedure mapping, setup and restore commands, test results, recorded design differences and commit hashes.
+
+```bash
+# Validate the existing pristine local database:
+./scripts/sql.sh Mizan database/verify.sql
+# Repeat all write suites on fresh databases (choose an unused prefix):
+./scripts/test-database.sh MizanRepeat
+```
+
+The SQL submission and demo run independently. Connecting Razor Pages to SQL Server and implementing real authentication remain separate tasks.
