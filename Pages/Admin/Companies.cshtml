@@ -1,0 +1,35 @@
+@page
+@model Mizan.Pages.Admin.CompaniesModel
+@{ ViewData["Title"] = "Companies and sectors"; }
+<div class="page-header"><div><h1>Companies and sectors</h1><p>Keep the reference data clean. Preview how merging keeps history and points old records to the destination.</p></div><a class="button" asp-page="Companies" asp-route-form="add">Add company</a></div>
+@if(Model.Feedback is not null) { <div class="feedback" role="status">@Model.Feedback</div> }
+<div asp-validation-summary="All" role="alert"></div>
+@if(Model.Form == "add")
+{
+<section class="panel section"><h2>Add company preview</h2><p>No company will be saved.</p><form method="post" asp-page-handler="Add">
+<div class="field"><label asp-for="Company.Name">Company name</label><input asp-for="Company.Name" maxlength="100" /><span asp-validation-for="Company.Name"></span></div>
+<div class="field"><label asp-for="Company.Sector">Sector</label><select asp-for="Company.Sector"><option value="">Choose sector</option>@foreach(var sector in CompaniesFixtures.Sectors.Where(x => x.State == "Active")) { <option>@sector.Name</option> }</select><span asp-validation-for="Company.Sector"></span></div>
+<div class="actions"><button type="submit">Preview company</button><a asp-page="Companies">Cancel</a></div></form></section>
+}
+@if(Model.Form == "merge")
+{
+<section class="panel section"><h2>Merge sectors preview</h2><p>Companies move to the destination in this response only. The source remains visible as merged.</p><form method="post" asp-page-handler="Merge">
+<div class="field"><label asp-for="Merge.Source">Source sector</label><select asp-for="Merge.Source"><option value="">Choose source</option>@foreach(var sector in CompaniesFixtures.Sectors.Where(x => x.State == "Active")) { <option>@sector.Name</option> }</select><span asp-validation-for="Merge.Source"></span></div>
+<div class="field"><label asp-for="Merge.Target">Destination sector</label><select asp-for="Merge.Target"><option value="">Choose destination</option>@foreach(var sector in CompaniesFixtures.Sectors.Where(x => x.State == "Active")) { <option>@sector.Name</option> }</select><span asp-validation-for="Merge.Target"></span></div>
+<div class="actions"><button type="submit">Preview merge</button><a asp-page="Companies">Cancel</a></div></form></section>
+}
+<div class="grid section" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)" data-admin-columns>
+<section><h2>Companies</h2><div class="table-wrap"><table><thead><tr><th scope="col">Company</th><th scope="col">Sector</th><th scope="col" class="number">Stocks</th><th scope="col">State</th></tr></thead><tbody>
+@foreach(var company in Model.Companies)
+{
+<tr><td>@company.Name</td><td>@company.Sector</td><td class="number">@company.Stocks</td><td>@if(company.State == "Active") { <partial name="_Status" model="company.State" /> } else { <span class="muted">@company.State</span> }</td></tr>
+}
+</tbody></table></div></section>
+<section><h2>Sectors</h2><div class="table-wrap"><table><thead><tr><th scope="col">Sector</th><th scope="col" class="number">Companies</th><th scope="col">State</th></tr></thead><tbody>
+@foreach(var sector in Model.Sectors)
+{
+<tr><td>@sector.Name</td><td class="number">@sector.Companies</td><td>@if(sector.State == "Active") { <partial name="_Status" model="sector.State" /> } else { <span class="muted">@sector.State</span> }</td></tr>
+}
+</tbody></table></div><a class="button secondary" asp-page="Companies" asp-route-form="merge">Merge sectors</a></section>
+</div><p>Counts reflect these fictional fixtures only. Preview actions reset on navigation or reload.</p>
+<style>@@media(max-width:900px){[data-admin-columns]{grid-template-columns:minmax(0,1fr)!important}}</style>

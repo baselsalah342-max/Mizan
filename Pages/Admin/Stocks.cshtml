@@ -1,0 +1,28 @@
+@page
+@model Mizan.Pages.Admin.StocksModel
+@{ ViewData["Title"] = "Stocks and prices"; }
+<div class="page-header"><div><h1>Stocks and prices</h1><p>Add listings and preview price quotes. All values are fictional; previews do not recalculate compliance.</p></div><a class="button" asp-page="Stocks" asp-route-add="true">Add stock</a></div>
+@if(Model.Feedback is not null) { <div class="feedback" role="status">@Model.Feedback</div> }
+<div asp-validation-summary="All" role="alert"></div>
+@if(Model.ShowAdd)
+{
+<section class="panel section"><h2>Add stock preview</h2><p>New sample listings start under review. No stock will be saved.</p><form method="post" asp-page-handler="Add">
+<div class="field"><label asp-for="Listing.Ticker">Ticker</label><input asp-for="Listing.Ticker" maxlength="10" /><span asp-validation-for="Listing.Ticker"></span></div>
+<div class="field"><label asp-for="Listing.Company">Company</label><select asp-for="Listing.Company"><option value="">Choose company</option>@foreach(var company in CompaniesFixtures.Companies.Where(x => x.State == "Active")) { <option>@company.Name</option> }</select><span asp-validation-for="Listing.Company"></span></div>
+<div class="actions"><button type="submit">Preview listing</button><a asp-page="Stocks">Cancel</a></div></form></section>
+}
+<div class="grid section" style="grid-template-columns:minmax(0, 2.4fr) minmax(0, 1fr)" data-admin-columns>
+<section><h2>Stocks</h2><div class="table-wrap"><table><thead><tr><th scope="col">Ticker</th><th scope="col">Company</th><th scope="col">Status</th><th scope="col" class="number">Last price (EGP)</th><th scope="col" class="date">As of</th></tr></thead><tbody>
+@foreach(var stock in Model.Listings)
+{
+<tr><td class="stock-ticker">@stock.Ticker</td><td>@stock.Company</td><td><partial name="_Status" model="stock.Status" /></td><td class="number">@(stock.Price?.ToString("N2") ?? "No quote")</td><td class="date">@(stock.AsOf?.ToString("d MMM yyyy HH:mm") ?? "—")</td></tr>
+}
+</tbody></table></div></section>
+<section class="panel"><h2>Record a price</h2><p>Preview only. No quote is recorded.</p><form method="post" asp-page-handler="Price">
+<div class="field"><label asp-for="Quote.Ticker">Stock</label><select asp-for="Quote.Ticker">@foreach(var stock in StocksFixtures.Listings) { <option value="@stock.Ticker">@stock.Company (@stock.Ticker)</option> }</select><span asp-validation-for="Quote.Ticker"></span></div>
+<div class="field"><label asp-for="Quote.Price">Price (EGP)</label><input asp-for="Quote.Price" type="number" step="0.01" min="0.01" max="999999999.99" /><span asp-validation-for="Quote.Price"></span></div>
+<div class="field"><label asp-for="Quote.AsOf">As of (local exchange time)</label><input asp-for="Quote.AsOf" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}" /><span asp-validation-for="Quote.AsOf"></span></div>
+<div class="field"><label asp-for="Quote.Source">Source</label><select asp-for="Quote.Source">@foreach(var source in StocksFixtures.Sources) { <option>@source</option> }</select><span asp-validation-for="Quote.Source"></span></div>
+<button type="submit">Preview record price</button></form></section>
+</div>
+<style>.stock-ticker{white-space:nowrap}@@media(max-width:900px){[data-admin-columns]{grid-template-columns:minmax(0,1fr)!important}}</style>

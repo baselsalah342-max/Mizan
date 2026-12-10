@@ -1,0 +1,26 @@
+@page
+@model Mizan.Pages.Admin.StandardsModel
+@{ ViewData["Title"] = "Standards and rules"; }
+<div class="page-header"><div><h1>Standards and rules</h1><p>Review standards, thresholds and recent rulings. The Sharia scholar manages versions and rules.</p></div></div>
+<div class="notice">Read-only Admin preview. Thresholds and rulings are fictional course examples.</div>
+<div class="grid" style="grid-template-columns:minmax(0, 1fr) minmax(0, 3fr)" data-admin-columns>
+<section><h2>Standards</h2>
+@foreach(var standard in StandardsFixtures.Standards)
+{
+<div class="card"><div class="actions"><strong>@standard.Name</strong><partial name="_Status" model="standard.State" /></div><small>Version @standard.Version</small></div>
+}
+</section>
+<section><h2>Rules in AAOIFI version 2024</h2><div class="table-wrap"><table><thead><tr><th scope="col">Metric</th><th scope="col">Operator</th><th scope="col" class="number">Threshold</th><th scope="col">Active</th><th scope="col">Changed by</th><th scope="col" class="date">Updated</th></tr></thead><tbody>
+@foreach(var rule in Model.Rules)
+{
+<tr><td>@rule.Name</td><td>at most</td><td class="number">@rule.Limit.ToString("0.##")%</td><td>Yes</td><td>Omar Farouk</td><td class="date">@StandardsFixtures.RuleUpdated(rule.Name).ToString("d MMM yyyy")</td></tr>
+}
+</tbody></table></div><p>Thresholds shown are sample values for the course demo.</p></section>
+</div>
+<section class="section"><h2>Recent rulings</h2><p>Manual rulings are shown separately from the automated screening result.</p><div class="table-wrap"><table><thead><tr><th scope="col">Company</th><th scope="col">Ruling</th><th scope="col">Justification</th><th scope="col">Decided by</th><th scope="col" class="date">Date</th></tr></thead><tbody>
+@foreach(var ruling in StandardsFixtures.Rulings)
+{
+<tr><td>@ruling.Company</td><td>@ruling.Ruling</td><td class="justification">@ruling.Justification</td><td>@ruling.DecidedBy</td><td class="date">@ruling.Date.ToString("d MMM yyyy")</td></tr>
+}
+</tbody></table></div></section>
+<style>@@media(max-width:900px){[data-admin-columns]{grid-template-columns:minmax(0,1fr)!important}}</style>
