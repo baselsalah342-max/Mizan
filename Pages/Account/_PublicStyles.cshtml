@@ -1,0 +1,31 @@
+<style>
+    .welcome-hero { grid-template-columns: 1.4fr 1fr; align-items: center; gap: 48px; padding: 12px 0 8px; }
+    .welcome-hero h1 { font-size: clamp(38px, 4.3vw, 64px); }
+    .welcome-hero > section { min-width: 0; }
+    .welcome-hero > section > p { font-size: 18px; }
+    .welcome-eyebrow { color: var(--sage); font-size: 14px !important; font-weight: 600; }
+    .welcome-example { position: relative; }
+    .welcome-example .actions { flex-wrap: nowrap; gap: 22px; margin-bottom: 20px; }
+    .welcome-example h2 { margin-bottom: 8px; }
+    .welcome-example .actions p { margin: 8px 0 0; }
+    .screening-rings { width: 126px; height: 126px; flex-shrink: 0; }
+    .screening-rings circle { fill: none; stroke-width: 8; }
+    .ring-track { stroke: var(--line); }
+    .ring-value { stroke: var(--sage); }
+    .welcome-ratios { font-size: 13px; }
+    .welcome-ratios dd { color: var(--muted); margin: 2px 0 12px; }
+    .welcome-start { margin-bottom: 0; align-items: center; }
+    .welcome-start h2 { margin-bottom: 8px; }
+    .welcome-start p, .three-columns .card p { margin-bottom: 0; }
+    .welcome-start .actions { flex-shrink: 0; }
+    .account-story { padding: 28px 0; background: repeating-radial-gradient(circle at 40% 45%, transparent 0 45px, var(--line) 46px, transparent 47px 92px); }
+    .account-story h1, .account-story > p { position: relative; }
+    .account-form h1 { font-size: 40px; }
+    .account-form .two-columns { gap: 16px; }
+    .account-form .two-columns .field { min-width: 0; }
+    .account-form .field small { display: block; margin-top: 8px; }
+    .account-form .field-validation-error { display: block; margin-top: 6px; }
+    .account-form .actions { margin: 24px 0; }
+    @@media (max-width: 1100px) { .welcome-hero { gap: 28px; grid-template-columns: 1fr 1fr; } .welcome-example .actions { flex-wrap: wrap; } }
+    @@media (max-width: 650px) { .welcome-hero { grid-template-columns: 1fr; } .welcome-example .actions { flex-wrap: nowrap; } .screening-rings { width: 100px; height: 100px; } .welcome-example h2 { font-size: 20px; } .account-form h1 { font-size: 34px; } }
+</style>

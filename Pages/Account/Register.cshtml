@@ -1,0 +1,53 @@
+@page
+@model Mizan.Pages.Account.RegisterModel
+@{
+    Layout = "_AccountLayout";
+    ViewData["Title"] = "Create your account";
+}
+<partial name="_PublicStyles" />
+<h1>Create your account</h1>
+<p>Create an investor profile to follow portfolios and alerts in the planned application.</p>
+<p class="notice">Investor registration demo. Use fictional details. No account or data will be saved.</p>
+@if (Model.Submitted)
+{
+    <div class="feedback" role="status"><strong>Investor registration preview validated.</strong> No account was created. <a asp-page="/Account/Login">Return to sign in</a>.</div>
+}
+<form method="post" novalidate>
+    <div asp-validation-summary="ModelOnly" role="alert"></div>
+    <div class="field">
+        <label asp-for="Input.FullName">Full name</label>
+        <input asp-for="Input.FullName" autocomplete="name" placeholder="Enter your full name" aria-describedby="name-error" />
+        <span asp-validation-for="Input.FullName" id="name-error"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Input.Email">Email</label>
+        <input asp-for="Input.Email" type="email" autocomplete="email" placeholder="you@example.com" aria-describedby="email-error" />
+        <span asp-validation-for="Input.Email" id="email-error"></span>
+    </div>
+    <div class="two-columns">
+        <div class="field">
+            <label asp-for="Input.Password">Password</label>
+            <input asp-for="Input.Password" type="password" value="" autocomplete="new-password" placeholder="Enter your password" aria-describedby="password-help password-error" />
+            <small id="password-help">Use 8–128 characters.</small>
+            <span asp-validation-for="Input.Password" id="password-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Input.Confirmation">Confirm password</label>
+            <input asp-for="Input.Confirmation" type="password" value="" autocomplete="new-password" placeholder="Re-enter your password" aria-describedby="confirmation-error" />
+            <span asp-validation-for="Input.Confirmation" id="confirmation-error"></span>
+        </div>
+    </div>
+    <div class="field">
+        <label asp-for="Input.RiskLevel">Risk level</label>
+        <select asp-for="Input.RiskLevel" aria-describedby="risk-help risk-error">
+            <option value="">Select a risk level</option>
+            <option value="Low">Low</option>
+            <option value="Medium">Medium</option>
+            <option value="High">High</option>
+        </select>
+        <small id="risk-help">Optional. You can leave this blank.</small>
+        <span asp-validation-for="Input.RiskLevel" id="risk-error"></span>
+    </div>
+    <div class="actions"><button type="submit">Create account <span aria-hidden="true">→</span></button></div>
+</form>
+<p>Already registered? <a asp-page="/Account/Login">Sign in</a></p>
