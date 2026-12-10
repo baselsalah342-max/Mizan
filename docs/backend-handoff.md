@@ -59,3 +59,142 @@ The five domain/reference tables are `Sector`, `Business_Activity`, `Compliance_
 DB-00C is the inventory portion of this document. The lead records the actual DB-00A through DB-04 execution results, all 21 row counts, final procedure-to-screen mapping, rejected cases, backup/restore commands, backup location/checksum, tested engine version/compatibility, frontend regression checks and integration commit hashes after those steps run. This inventory alone does not assert that SQL or backup validation passed.
 
 For discussion, explain two boundaries: a transaction and its cached holding must change in one database transaction, and report scope is a database CHECK plus an investor ownership check. Neither a foreign key nor a browser dropdown alone proves the requesting user has permission.
+
+## Run and reproduce
+
+The local helper streams SQL into the existing `sqlserver` Docker container and uses its existing password environment variable without exposing it. It accepts a database name and SQL file. It does not configure an application connection string. See [environment details](sql-server-environment.md) and [schema decisions](schema-decisions.md).
+
+On an instance where `Mizan` does not already exist:
+
+```bash
+./scripts/sql.sh master database/create.sql
+./scripts/sql.sh Mizan database/schema.sql
+./scripts/sql.sh Mizan database/seed.sql
+./scripts/sql.sh Mizan database/queries.sql
+./scripts/sql.sh Mizan database/verify.sql
+```
+
+For another SQL Server instance, use SSMS with the selected database or `sqlcmd -S SERVER -d DATABASE -b -i FILE`; keep its credentials outside Git. The SQL files have no application connection strings. The lab's SQL Server version was not supplied. This run uses SQL Server 2025 `17.0.5065.9`; its `.bak` requires SQL Server 2025 or newer. The scripts use conventional T-SQL, but execution on an older engine remains unverified.
+
+Run the completed frontend independently:
+
+```bash
+./scripts/run-demo.sh
+# In another terminal, after the app is listening:
+python scripts/smoke.py
+```
+
+Open http://localhost:5100. No database setup is required to demonstrate the existing GUI. All 21 routes still read demo fixtures; the SQL below is a separate Phase 1 submission.
+
+For a clean write-test run, use a new prefix with the runner below. It creates a separate database for each suite, loads schema/seed/queries, executes that suite, and runs read-only verification afterwards. Tests intentionally advance identity counters even when inserts roll back. Never run the write tests against the dataset intended for backup. Existing database names are refused and no database is dropped automatically.
+
+```bash
+./scripts/test-database.sh MizanFinal
+# Use another prefix, such as MizanRepeat, for a later rerun.
+```
+
+After the final pristine dataset passes `verify.sql`, create and export the backup:
+
+```bash
+./scripts/sql.sh master database/backup.sql
+mkdir -p submission
+docker cp sqlserver:/var/opt/mssql/backup/Mizan.bak submission/Mizan.bak
+sha256sum submission/Mizan.bak
+```
+
+To restore the delivered backup, copy it into SQL Server's readable backup directory, then restore under an unused database name. `restore-test.sql` uses `MizanRestoreTest` and refuses to overwrite an existing database. To repeat on the same server, choose a new target name and new MOVE file paths in a copy of that script.
+
+```bash
+docker cp submission/Mizan.bak sqlserver:/var/opt/mssql/backup/Mizan.bak
+./scripts/sql.sh master database/restore-test.sql
+./scripts/sql.sh MizanRestoreTest database/verify.sql
+```
+
+The backup is a local submission artifact ignored by Git. Keep it with the four required SQL files and the runnable GUI source when preparing the course submission.
+
+## Actual dataset counts
+
+These are the validated pristine `Mizan` counts. All major tables meet the agreed minimum. See [seed cases](seed-cases.md) for IDs, dates, raw metrics and status history.
+
+| Table | Rows | Table | Rows |
+| --- | ---: | --- | ---: |
+| User | 44 | Portfolio | 41 |
+| Portfolio_Holding | 43 | Transaction | 129 |
+| Company | 40 | Stock | 40 |
+| Price_Quote | 80 | Financial_Statement | 45 |
+| Financial_Metric | 450 | Compliance_Result | 80 |
+| Rule_Evaluation | 320 | Ruling | 67 |
+| Company_Activity | 120 | Compliance_Result_Activity | 120 |
+| Alert | 42 | Report | 40 |
+| Sector | 6 | Business_Activity | 3 |
+| Compliance_Standard | 2 | Compliance_Rule | 8 |
+| Metric_Definition | 10 | | |
+
+The stock mix is 14 Compliant, 13 Non-compliant and 13 Under review. Alerts contain 16 open, 13 handled and 13 dismissed. There are 13 latest results awaiting a ruling, five corrected statement versions, one empty portfolio and one closed holding.
+
+## Executable screen mapping
+
+`database/queries.sql` is the single application-query submission: 36 procedures and one table-valued parameter type. It is assembled by concatenating the two owned fragments after a short header. Sample calls are comments, so installing the file performs no application writes. To change it, edit the appropriate fragment and regenerate the combined file.
+
+| Screens | Procedures |
+| --- | --- |
+| Stock screener, details | `StockScreener`, `StockDetails` |
+| Investor dashboard | `InvestorDashboard` |
+| Portfolio list, details, transaction modal | `InvestorPortfolios`, `InvestorPortfolioDetails`, `InvestorCreatePortfolio`, `InvestorRecordTransaction` |
+| Alerts | `InvestorAlerts`, `InvestorSetAlertState` |
+| Reports and metadata download lookup | `InvestorReports`, `InvestorCreateReport`, `InvestorReportData` |
+| Scholar review queue and result/ruling | `StaffReviewQueue`, `StaffResult`, `ScholarRuling` |
+| Manual screening | `ScholarManualScreen` |
+| Activity listing and versioned writes | `StaffActivities`, `ScholarVersionActivity`, `ScholarSaveActivitySnapshot` |
+| Statements and correction | `StaffStatements`, `ScholarAddStatement` |
+| Scholar standards/rules | `StaffStandards`, `ScholarNewStandard`, `ScholarAddRule` |
+| Admin standards/rulings oversight | `StaffStandards` with Admin actor; no Admin mutation |
+| Admin users | `AdminUsers`, `AdminCreateUser`, `AdminEditUser` (includes email and suspension) |
+| Admin companies/sectors | `AdminCompanies`, `AdminAddSector`, `AdminAddCompany`, `AdminMergeSectors` |
+| Admin stocks/prices | `AdminStocks`, `AdminAddStock`, `AdminAddQuote` |
+| Shared role checks | `RequireInvestor`, `StaffRequireRole` |
+| Welcome and account screens | Welcome needs no personalized query; real registration, password verification and login are deferred. |
+
+Private reads and writes check an active role and Investor ownership. The actor ID is an explicit teaching input; future server authentication must supply it from the signed-in identity and restrict direct database access. These procedures do not authenticate a person who supplies another user's ID.
+
+Activity writes preserve history. `ScholarVersionActivity` changes one known classification while preserving a complete breakdown. `ScholarSaveActivitySnapshot` accepts a table of names, descriptions, shares and classifications, requires a 100% total, and saves a whole new version, including newly described business activities. Adding a positive share requires explicit redistribution. The current single-row preview form will need an adapter and appropriate redistribution controls during the separate integration task; the SQL does not silently reduce another activity's share.
+
+`ScholarAddStatement` stores six raw figures and optional supplied ratio measurements. It does not automatically screen every company listing: call `ScholarManualScreen` explicitly for each desired stock with an active standard and matching quote/activity snapshot. Missing required ratio metrics reject screening. No background feed or screening scheduler was introduced.
+
+The SQL alert action archives immediately on dismissal, preserving the timestamp in `archived_at`. This is a recorded divergence from the PDF's 30-day archive wording; no dismissal timestamp or scheduler was added. Seed dismissed alerts have no archive timestamp because no archive job is simulated. A future integration must settle that timing before claiming 30-day automation. SQL quote writes also reject future timestamps, while the disconnected preview accepts a broader demonstration date range. SQL transactions append on or after the latest portfolio transaction so weighted costs remain explainable without replaying backdated edits.
+
+Reports store a request and return **current** scoped data, rather than immutable historical document contents. No report PDF is stored or generated. New Admin user rows are unusable login metadata; no invitation is sent.
+
+## Actual integrated verification (DB-03)
+
+The DDL first passed on empty `Mizan` before the seed/query tasks began: 21 tables, 40 FKs, 44 CHECKs, 17 UNIQUE keys. `schema.sql`, `seed.sql`, then `queries.sql` executed successfully on `Mizan`; all screen read procedures executed through `database/tests/reads.sql`. Installing queries left the seed counts unchanged.
+
+The following command exited 0:
+
+```bash
+./scripts/test-database.sh MizanFinal > /tmp/mizan-final-tests.log 2>&1
+```
+
+It created four unused databases, installed the final schema/seed/queries into each, and ran:
+
+| Database suffix / suite | Actual outcome |
+| --- | --- |
+| `constraints_Test` | 9 expected constraint rejections: zero/multiple report scopes, duplicate email/ticker, mismatched standard, holding and quote contexts, invalid share and negative quantity. |
+| `investor_Test` | All reads and positive assertions passed; 39 exact-error rejections. Weighted cost, close/reopen identity, new holdings, non-compliant SELL, Under review BUY, alert transitions, three report scopes and ownership checked. |
+| `staff_Test` | All reads/writes and state assertions passed; 37 exact-error rejections. Three screening outcomes, current versus historical rulings, alerts, reopened queue, correction/versioning, missing metrics, new activity descriptions, immutable definitions/standards, email edits, role history, reference writes and price precision checked. Successful writes rolled back. |
+| `integration_Test` | Override → permitted BUY → confirm → rejected BUY → allowed SELL passed; both portfolio owners received status-change alerts. A new manual screening retained four evaluations and two activity links; a retrospective ruling did not replace the latest stock status. One additional expected BUY rejection. |
+
+Total: **86 expected rejection cases**, plus asserted successful operations. Read-only `verify.sql` passed after each of the four suites, including weighted-cost replay, scopes, roles, standard/statement/activity consistency, timestamps, status caches, every table's minimum, `DBCC CHECKCONSTRAINTS` and `DBCC CHECKDB`. No constraint violations or corruption were reported. Re-running the seed on a populated seed-check database also rejected before insertion, and subsequent validation passed.
+
+The final pristine `Mizan` was checked separately after the write suites:
+
+```bash
+./scripts/sql.sh Mizan database/tests/reads.sql > /tmp/mizan-pristine-reads.txt
+./scripts/sql.sh Mizan database/verify.sql > /tmp/mizan-pristine-final-verify.txt
+```
+
+Both passed. The backup source never ran the mutating test suites. Test databases remain local and disposable; pre-existing unrelated databases were preserved.
+
+Frontend regression: `./scripts/run-demo.sh` built successfully with **0 warnings / 0 errors**, started Development on port 5100, and `python scripts/smoke.py` passed **165 requests**. Production started using the existing local ASP.NET runtime on port 5101 and `python scripts/smoke.py --base http://localhost:5101 --production` passed **44 requests**. The global SDK still lacks ASP.NET Core; the delivered run script handles the existing local runtime. A premature Development smoke attempt before startup and a direct Production launch with the incomplete global runtime failed; both were rerun successfully using the documented startup path. Browser/pixel/accessibility checks were not rerun because frontend code was unchanged; prior results are in the frontend handoff.
+
+Final manual acceptance remains with the user: run the GUI and follow the frontend checklist, inspect a stock and owned portfolio in SQL, try a rejected purchase/report on a disposable test database, restore the exported backup under a new name, and compare counts. SQL Server integration, real authentication, automated feeds/jobs and actual report files remain separate work. Lab-engine compatibility and user manual acceptance are unverified.

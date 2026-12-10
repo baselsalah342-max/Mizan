@@ -8,3 +8,10 @@ obj/
 node_modules/
 playwright-report/
 test-results/
+
+# SQL Server submission backups and local connection settings
+*.bak
+*.mdf
+*.ldf
+.env
+.env.*
