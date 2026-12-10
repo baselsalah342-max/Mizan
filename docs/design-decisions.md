@@ -1,0 +1,11 @@
+# Frontend inventory and decisions (FE-00)
+
+The approved reference is `.design/UI_UX.pdf` (27 pages). Pages 1–5 are foundations; pages 6–27 are the 22 approved screens. There was no existing application, schema, screen map or token file. Target: net10.0, installed SDK 10.0.114.
+
+The PDF contains inconsistent fictional totals: the portfolio list says 100% compliant while its detail includes an under-review holding; dashboard attention rows show Cairo Logistics under review while stock and scholar results show non-compliant. Use centralized fictional fixtures and computed portfolio totals; Cairo Logistics is non-compliant. Preserve the approved screen structure and record these fixture corrections rather than duplicating contradictory states.
+
+Risk is optional; public registration is investor-only. Scholar mutation controls and Admin oversight are separate. Demo routes, on GET and POST, are unavailable outside Development. No production authentication or persistence is implemented.
+
+## Screen map
+
+6 Login; 7 Register; 8 Welcome; 9 Investor dashboard; 10 Stock details; 11 Portfolios; 12 Portfolio details; 13 Add transaction modal; 14 Alerts; 15 Reports; 16 Review queue; 17 Stock screener; 18 Result and ruling; 19 Manual screening; 20 Activities; 21 Statements; 22 Add statement; 23 Scholar standards; 24 Users; 25 Admin standards; 26 Companies and sectors; 27 Stocks and prices.

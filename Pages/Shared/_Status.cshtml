@@ -1,0 +1,3 @@
+@model string
+@{ var kind = Model == "Compliant" || Model == "Pass" || Model == "Active" || Model == "Permitted" || Model == "Current" ? "pass" : Model == "Non-compliant" || Model == "Fail" || Model == "Prohibited" ? "fail" : "review"; }
+<span class="status @kind"><span aria-hidden="true">@(kind == "pass" ? "●" : kind == "fail" ? "▲" : "■")</span> @Model</span>
