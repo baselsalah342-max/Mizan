@@ -11,7 +11,7 @@
     var links = analyst
         ? new[] { ("/Analyst/Queue", "Review queue"), ("/Analyst/Manual", "Manual screening"), ("/Analyst/Activities", "Company activities"), ("/Analyst/Statements/Index", "Financial statements"), ("/Analyst/Standards", "Standards and rules") }
         : admin
-            ? new[] { ("/Admin/Users", "Users"), ("/Admin/Standards", "Standards and rules"), ("/Admin/Companies", "Companies and sectors"), ("/Admin/Stocks", "Stocks and prices") }
+            ? new[] { ("/Admin/Index", "Analytics"), ("/Admin/Users", "Users"), ("/Admin/Standards", "Standards and rules"), ("/Admin/Companies", "Companies and sectors"), ("/Admin/Stocks", "Stocks and prices") }
             : new[] { ("/Investor/Index", "Dashboard"), ("/Stocks/Index", "Stock screener"), ("/Portfolios/Index", "Portfolios"), ("/Alerts/Index", "Alerts"), ("/Reports/Index", "Reports") };
 }
 <!DOCTYPE html>
@@ -32,7 +32,9 @@
             <nav aria-label="Workspace">
                 @foreach (var link in links)
                 {
-                    var active = path.StartsWith(link.Item1.Replace("/Index", ""), StringComparison.OrdinalIgnoreCase);
+                    var active = link.Item1 == "/Admin/Index"
+                        ? path.Equals("/Admin", StringComparison.OrdinalIgnoreCase) || path.Equals("/Admin/Index", StringComparison.OrdinalIgnoreCase) || path.Equals("/Admin/", StringComparison.OrdinalIgnoreCase)
+                        : path.StartsWith(link.Item1.Replace("/Index", ""), StringComparison.OrdinalIgnoreCase);
                     <a asp-page="@link.Item1" class="@(active ? "active" : "")" aria-current="@(active ? "page" : null)">@link.Item2</a>
                 }
             </nav>
@@ -53,7 +55,7 @@
             <span>Development-only preview · Fictional sample data</span>
             <a asp-page="/Investor/Index">Investor</a>
             <a asp-page="/Analyst/Queue">Scholar</a>
-            <a asp-page="/Admin/Users">Admin</a>
+            <a asp-page="/Admin/Index">Admin</a>
         </aside>
     }
     <main id="main" class="container">@RenderBody()</main>

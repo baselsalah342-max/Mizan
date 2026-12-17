@@ -1,5 +1,9 @@
 # Frontend inventory and decisions (FE-00)
 
+## Admin Analytics
+
+The final Figma adds Admin Analytics beyond the older 22-screen inventory. This overview is explicitly assigned for the demo; it uses available fictional fixtures and labels any illustrative metrics.
+
 ## Add Funds preview scope
 
 The newer `.design/Mizan-Final.fig` adds Wallet flows beyond the older 22-screen inventory. Bank transfer uses built-in receipt samples and simulated extraction before funding review; no file is uploaded or parsed. Funding confirmation and outcomes update a single fictional transaction in the development session. The design illustrates alternate outcomes in History; the implemented History shows only the transaction's current outcome.

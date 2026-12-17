@@ -18,7 +18,7 @@ ROUTES = [
     '/Stocks/Details?ticker=NDFD', '/Portfolios', '/Portfolios/Details?id=1',
     '/Alerts', '/Reports', '/Analyst/Queue', '/Analyst/Result?ticker=CLOG',
     '/Analyst/Manual', '/Analyst/Activities', '/Analyst/Statements',
-    '/Analyst/Statements/Add', '/Analyst/Standards', '/Admin/Users',
+    '/Analyst/Statements/Add', '/Analyst/Standards', '/Admin', '/Admin/Users',
     '/Admin/Standards', '/Admin/Companies', '/Admin/Stocks',
 ]
 
@@ -87,7 +87,7 @@ def main():
             assert '/Investor' not in html and '/Analyst' not in html and '/Admin' not in html
         token = PageLinks()
         token.feed(client.request('/Account/Login'))
-        for route in ROUTES[3:] + ['/sToCkS', '/aDmIn/Users', '/iNvEsToR/wAlLeT', '/iNvEsToR/aDdFuNdS',
+        for route in ROUTES[3:] + ['/sToCkS', '/aDmIn', '/aDmIn/Users', '/iNvEsToR/wAlLeT', '/iNvEsToR/aDdFuNdS',
                                      '/iNvEsToR/fUnDiNgReViEw?method=card', '/iNvEsToR/uPlOaDrEcEiPt',
                                      '/iNvEsToR/rEcEiPtDeTaIlS?state=original', '/Investor/FundingStatus',
                                      '/Investor/FundingStatus?handler=Transition', '/iNvEsToR/fUnDiNgStAtUs',
@@ -107,6 +107,28 @@ def main():
         navigation.update(unescape(link) for link in parser.links)
     for link in sorted(navigation):
         client.request(link)
+    # Admin Analytics is the development entry point and all workspaces link back.
+    welcome = PageLinks()
+    welcome.feed(client.request('/'))
+    assert 'Admin' in welcome.link_text['/Admin']
+    dashboard_html = client.request('/Admin')
+    assert 'fictional' in dashboard_html.lower() and 'illustrative' in dashboard_html.lower()
+    for label, value in [('Registered users · sample', '5'), ('Active companies · sample', '8'), ('Listed stocks · sample', '8'), ('Stale price quotes · illustrative', '2')]:
+        assert label + '</small><strong>' + value + '</strong>' in dashboard_html, label
+    admin_dashboard = PageLinks()
+    admin_dashboard.feed(dashboard_html)
+    admin_destinations = ['/Admin/Users', '/Admin/Companies', '/Admin/Stocks', '/Admin/Standards']
+    for destination in admin_destinations:
+        assert destination in admin_dashboard.links, destination
+        destination_page = PageLinks()
+        destination_page.feed(client.request(destination))
+        assert '/Admin' in destination_page.links, destination
+        assert 'Analytics' in destination_page.link_text['/Admin'], destination
+        client.request('/Admin')
+    for role_route, role_destination in [('/Investor', '/Stocks'), ('/Analyst/Queue', '/Analyst/Standards')]:
+        role_page = PageLinks()
+        role_page.feed(client.request(role_route))
+        assert role_destination in role_page.links
     # Analyst navigation and the two response-only confirmation flows.
     analyst_routes = ['/Analyst/Queue', '/Analyst/Manual', '/Analyst/Activities',
                       '/Analyst/Statements', '/Analyst/Standards']
