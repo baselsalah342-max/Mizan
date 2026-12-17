@@ -21,7 +21,7 @@
 </form></section>
 }
 <section class="section" aria-label="Sample users">
-<div class="table-wrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col" class="date">Created</th><th scope="col">Actions</th></tr></thead><tbody>
+<div class="table-wrap"><table class="admin-users-table"><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col" class="date">Created</th><th scope="col">Actions</th></tr></thead><tbody>
 @foreach(var user in Model.Users)
 {
 <tr><td>@user.Name</td><td>@user.Email</td><td>@user.Role</td><td><partial name="_Status" model="user.Status" /></td><td class="date">@user.Created.ToString("d MMM yyyy")</td><td class="actions"><div class="actions"><a class="button secondary" asp-page="Users" asp-route-edit="@user.Id">Edit<span class="muted"> preview</span></a><form method="post" asp-page-handler="Suspend"><input type="hidden" name="id" value="@user.Id" /><button type="submit" class="danger" disabled="@(user.Status == "Suspended")" aria-label="Preview suspension for @user.Name">Suspend</button></form></div></td></tr>
