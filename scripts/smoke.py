@@ -107,6 +107,46 @@ def main():
         navigation.update(unescape(link) for link in parser.links)
     for link in sorted(navigation):
         client.request(link)
+    # Analyst navigation and the two response-only confirmation flows.
+    analyst_routes = ['/Analyst/Queue', '/Analyst/Manual', '/Analyst/Activities',
+                      '/Analyst/Statements', '/Analyst/Standards']
+    for route in analyst_routes + ['/Analyst/Result?ticker=CLOG', '/Analyst/Statements/Add']:
+        page = PageLinks()
+        page.feed(client.request(route))
+        for destination in analyst_routes:
+            assert destination in page.links, (route, destination)
+        assert 'Log out' in page.link_text['/Account/Login']
+    queue = PageLinks()
+    queue.feed(client.request('/Analyst/Queue'))
+    assert '/Analyst/Result?ticker=CLOG' in queue.links
+    result_url = '/Analyst/Result?ticker=CLOG'
+    ruling = {'Ticker': 'CLOG', 'Decision': 'confirm', 'Justification': 'The sample ratio exceeds the threshold, so this fictional ruling is confirmed.'}
+    invalid_ruling = client.post(result_url, ruling | {'Decision': 'forged'})
+    assert 'Choose one of the listed rulings.' in invalid_ruling and 'Demo ruling preview:' not in invalid_ruling
+    submitted_ruling = client.post(result_url, ruling)
+    assert 'role="status"' in submitted_ruling and 'Demo ruling preview:' in submitted_ruling and 'Nothing was saved' in submitted_ruling
+    result_links = PageLinks()
+    result_links.feed(submitted_ruling)
+    assert '/Analyst/Queue' in result_links.links
+    assert 'Return to review queue' in result_links.link_text['/Analyst/Queue']
+    assert 'Ruling preview submitted' in submitted_ruling
+    client.request('/Analyst/Queue')
+    statements = PageLinks()
+    statements.feed(client.request('/Analyst/Statements'))
+    assert '/Analyst/Statements/Add' in statements.links
+    statement = {'Input.Company': 'CLOG', 'Input.PeriodEnd': '2026-09-30', 'Input.Debt': '100', 'Input.Deposits': '10', 'Input.Revenue': '1000', 'Input.NonCompliantIncome': '20', 'Input.Assets': '2000', 'Input.LiquidAssets': '500'}
+    add_url = '/Analyst/Statements/Add'
+    invalid_statement = client.post(add_url, statement | {'Input.NonCompliantIncome': '1001'})
+    assert 'income cannot exceed total revenue' in invalid_statement and 'Simulation only:' not in invalid_statement
+    submitted_statement = client.post(add_url, statement)
+    assert 'role="status"' in submitted_statement and 'Simulation only:' in submitted_statement and 'No statement was saved' in submitted_statement
+    statement_links = PageLinks()
+    statement_links.feed(submitted_statement)
+    assert '/Analyst/Statements' in statement_links.links
+    assert 'Return to financial statements' in statement_links.link_text['/Analyst/Statements']
+    assert 'Statement preview submitted' in submitted_statement
+    client.request('/Analyst/Statements')
+    client.request('/Account/Login')
     dashboard = PageLinks()
     dashboard.feed(client.request('/Investor'))
     assert '/Investor/Wallet' in dashboard.links

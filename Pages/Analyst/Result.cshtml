@@ -5,7 +5,7 @@
     <div><h1>@Model.Stock.Company</h1><p>@Model.Stock.Ticker · Screened <time datetime="@ResultFixtures.ScreenedDate(Model.Stock.Ticker).ToString("yyyy-MM-dd")">@ResultFixtures.ScreenedDate(Model.Stock.Ticker).ToString("d MMM yyyy")</time> against @ResultFixtures.Standard. Automated demo outcome: @Model.Stock.Status.ToLowerInvariant().</p></div>
     <a class="button secondary" asp-page="Queue">Back to queue</a>
 </div>
-@if(Model.Feedback is not null){<div class="feedback" role="status">@Model.Feedback</div>}
+@if(Model.Feedback is not null){<div class="feedback" role="status"><strong>Ruling preview submitted</strong><p>@Model.Feedback</p><a asp-page="Queue">Return to review queue</a></div>}
 <div class="two-columns">
     <div>
         <section class="panel">

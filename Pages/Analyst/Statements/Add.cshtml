@@ -3,7 +3,7 @@
 @{ ViewData["Title"] = "Add financial statement"; }
 <div class="page-header"><div><h1>Add financial statement</h1><p>Enter six financial figures in EGP to preview a statement or a correction.</p></div></div>
 <div class="notice">Fictional preview only. Submitting validates the figures; it does not save a statement or trigger screening.</div>
-@if (Model.Feedback is not null) { <div class="feedback" role="status">@Model.Feedback</div> }
+@if (Model.Feedback is not null) { <div class="feedback" role="status"><strong>Statement preview submitted</strong><p>@Model.Feedback</p><a asp-page="Index">Return to financial statements</a></div> }
 <form method="post" class="panel">
     <div asp-validation-summary="All" role="alert"></div>
     <div class="three-columns">

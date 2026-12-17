@@ -39,7 +39,7 @@
             <div class="identity">
                 <span>@name<small>@role</small></span>
                 <span class="avatar" aria-hidden="true">@initials</span>
-                <a class="button secondary" asp-page="/Index">Log out</a>
+                <a class="button secondary" asp-page="@(analyst ? "/Account/Login" : "/Index")">Log out</a>
             </div>
         }
         else
