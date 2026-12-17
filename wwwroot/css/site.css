@@ -784,3 +784,10 @@ section + section {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+
+.investor-metrics .metric { min-width: 0; }
+.investor-metrics .metric strong { font-size: clamp(19px, 2vw, 28px); overflow-wrap: anywhere; }
+.investor-performance { display: block; width: 100%; height: auto; }
+.investor-performance-labels { display: flex; justify-content: space-between; color: var(--muted); }
+.investor-screening { display: grid; gap: 12px; padding: 0; list-style: none; }
+.investor-screening li { display: flex; justify-content: space-between; align-items: center; gap: 16px; }

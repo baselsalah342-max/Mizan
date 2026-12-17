@@ -3,28 +3,35 @@
 @using System.Globalization
 @{ ViewData["Title"] = "Dashboard"; }
 <div class="notice">Demo portfolio summary · Fictional holdings and transactions, shared with the portfolio pages. No live balances or market data.</div>
-<div class="two-columns">
-    <section><h1>Good morning, Mariam.</h1><p>This sample snapshot is @Model.CompliantPercent.ToString("0.0")% compliant by value. Review holdings awaiting a ruling or marked non-compliant below.</p><p>Portfolio value<br /><strong class="portfolio-value">EGP @Model.TotalValue.ToString("N2")</strong></p><div class="actions"><a class="button" href="/Portfolios/Index?create=true">New portfolio</a><a class="button secondary" href="/Alerts/Index">Open alerts</a><a class="button secondary" asp-page="/Investor/Wallet">Open Wallet</a></div></section>
-    <section aria-label="Illustrative compliance by value">
-        <svg class="compliance-rings" viewBox="0 0 300 300" role="img" aria-labelledby="compliance-title">
-            <title id="compliance-title">@Model.CompliantPercent.ToString("0.0")% compliant by value; the inner rings show under-review and non-compliant shares</title>
-            @foreach (var (status, color, radius) in new[] { ("Compliant", "var(--sage)", 138), ("Under review", "var(--bronze)", 114), ("Non-compliant", "var(--clay)", 90) })
-            {
-                <circle cx="150" cy="150" r="@radius" fill="none" stroke="var(--line)" stroke-width="14" />
-                <circle cx="150" cy="150" r="@radius" fill="none" stroke="@color" stroke-width="14" pathLength="100" stroke-dasharray="@Model.PercentFor(status).ToString("0.##", CultureInfo.InvariantCulture) 100" transform="rotate(-90 150 150)" />
-            }
-            <text x="150" y="155" text-anchor="middle" fill="var(--text)" font-size="44">@Model.CompliantPercent.ToString("0.0")%</text>
-            <text x="150" y="179" text-anchor="middle" fill="var(--muted)" font-size="12">compliant by value</text>
+<div class="page-header">
+    <div><p class="muted">Investor workspace</p><h1>Your investments, in perspective.</h1><p>Welcome back, Mariam. Explore your fictional portfolio and sample stocks.</p></div>
+    <div class="actions"><a class="button" asp-page="/Portfolios/Index">Open portfolios</a><a class="button secondary" asp-page="/Alerts/Index">Open alerts</a><a class="button secondary" asp-page="/Investor/Wallet">Open Wallet</a><a class="button secondary" asp-page="/Reports/Index">Reports</a></div>
+</div>
+<div class="metrics investor-metrics">
+    <div class="metric"><small>Portfolio value</small><strong class="portfolio-value">EGP @Model.TotalValue.ToString("N2")</strong><small>Sample holdings · excludes Wallet credits</small></div>
+    <div class="metric"><small>Screened holdings</small><strong>@Model.Holdings.Count / @Model.Holdings.Count</strong><small>Includes all screening statuses</small></div>
+    <div class="metric"><small>Unrealized return</small><strong class="portfolio-value">@(Model.UnrealizedReturn >= 0 ? "+" : "−")EGP @Math.Abs(Model.UnrealizedReturn).ToString("N2")</strong><small>@(Model.UnrealizedPercent >= 0 ? "+" : "−")@Math.Abs(Model.UnrealizedPercent).ToString("N2")% versus sample cost basis</small></div>
+    <div class="metric"><small>Open alerts</small><strong>@Model.OpenAlerts</strong><small>Sample compliance changes</small></div>
+</div>
+<div class="two-columns section">
+    <section class="panel"><h2>Portfolio performance</h2><p>Illustrative trend shape only; historical portfolio values are not available.</p>
+        <svg class="investor-performance" viewBox="0 0 500 160" role="img" aria-labelledby="performance-title performance-description">
+            <title id="performance-title">Illustrative portfolio trend</title><desc id="performance-description">A fictional trend shape ending at the current sample portfolio snapshot. It is not historical performance.</desc>
+            <line x1="20" y1="135" x2="480" y2="135" stroke="var(--lineStrong)" />
+            <polyline points="@string.Join(" ", Model.IllustrativePerformance.Select((value, index) => $"{20 + index * 92},{130 - (value - 90) * 10}"))" fill="none" stroke="var(--sage)" stroke-width="3" />
         </svg>
-        <dl class="compliance-legend">@foreach (var status in new[] { "Compliant", "Under review", "Non-compliant" }) { <dt><partial name="_Status" model="status" /></dt><dd class="number">EGP @Model.ValueFor(status).ToString("N2")</dd> }</dl>
+        <div class="investor-performance-labels"><small>Illustrative</small><small>Sample snapshot</small></div>
+    </section>
+    <section class="panel"><h2>Screening summary</h2><p>@Model.CompliantPercent.ToString("0.0")% of sample portfolio value is compliant. Each status below counts holdings across portfolios.</p>
+        <ul class="investor-screening">@foreach (var status in new[] { "Compliant", "Under review", "Non-compliant" }) { <li><partial name="_Status" model="status" /> <strong>@Model.CountFor(status)</strong></li> }</ul>
+        <p>Review the underlying ratios and activities before a decision.</p><a class="button secondary" asp-page="/Stocks/Details" asp-route-ticker="NDFD">Explore NDFD screening</a>
     </section>
 </div>
-<div class="metrics">
-    <div class="metric"><small>Holdings</small><strong>@Model.Holdings.Count</strong><small>Across @Model.PortfolioCount portfolios</small></div>
-    <div class="metric"><small>Open alerts</small><strong>@Model.OpenAlerts</strong><small>Sample compliance changes</small></div>
-    <div class="metric"><small>Needs a ruling</small><strong>@Model.UnderReview</strong><small>Under review in this snapshot</small></div>
-    <div class="metric"><small>Active standard</small><strong>AAOIFI</strong><small>Version 2024 · Sample</small></div>
-</div>
+<section class="section"><div class="page-header"><div><h2>Demo stock list</h2><p>Fictional examples; this is not a saved watchlist. Daily changes are illustrative.</p></div><a class="button secondary" asp-page="/Stocks/Index">Open stock screener</a></div>
+    <div class="table-wrap"><table><thead><tr><th scope="col">Ticker</th><th scope="col">Company</th><th scope="col" class="number">Last price (EGP)</th><th scope="col" class="number">Demo day change</th><th scope="col">Screening</th><th scope="col">Action</th></tr></thead><tbody>
+    @foreach (var stock in Model.DemoStocks) { var change = Mizan.Pages.Stocks.StockPreviewData.DailyChange(stock.Ticker); <tr><td class="stock-ticker">@stock.Ticker</td><td>@stock.Company</td><td class="number">@stock.Price.ToString("N2")</td><td class="number">@(change >= 0 ? "+" : "−")@Math.Abs(change).ToString("0.0")%</td><td><partial name="_Status" model="stock.Status" /></td><td><a asp-page="/Stocks/Details" asp-route-ticker="@stock.Ticker" aria-label="View @stock.Company">View</a></td></tr> }
+    </tbody></table></div>
+</section>
 <section><h2>Holdings that need attention</h2><div class="table-wrap"><table><thead><tr><th scope="col">Stock</th><th scope="col">Portfolio</th><th scope="col" class="number">Value (EGP)</th><th scope="col">Status</th></tr></thead><tbody>
 @foreach (var holding in Model.Attention)
 {

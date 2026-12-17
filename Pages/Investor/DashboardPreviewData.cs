@@ -15,6 +15,8 @@ public record PreviewTransaction(DateOnly Date, string Ticker, string Type, deci
 // Dashboard projections use the same fictional portfolios as the portfolio pages.
 public static class DashboardPreviewData
 {
+    // A fictional trend shape; it does not represent historical portfolio valuations.
+    public static IReadOnlyList<int> IllustrativePerformance { get; } = Array.AsReadOnly(new[] { 90, 93, 92, 96, 98, 100 });
     public static IReadOnlyList<PreviewHolding> Holdings { get; } = PortfolioFixtures.All
         .SelectMany(portfolio => portfolio.Holdings.Select(holding =>
             new PreviewHolding(holding.Ticker, holding.Quantity, portfolio.Id, portfolio.Name))).ToArray();

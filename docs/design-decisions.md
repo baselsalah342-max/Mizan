@@ -1,5 +1,9 @@
 # Frontend inventory and decisions (FE-00)
 
+## Post-Polish Investor Dashboard
+
+The final Figma's Investor Dashboard includes portfolio metrics, a performance chart, screening summary, and a watchlist. Its frame could not be rendered locally, so spacing and responsive placement are assumptions based on extracted layer names. The page uses shared fictional holdings and cost basis; its trend is explicitly illustrative and its stock list is not a saved watchlist. Wallet credits are separate from portfolio value.
+
 ## Post-Polish Landing
 
 The final Figma contains a separate Landing frame with the hero and two Explore Mizan themes. Its text and layer names were extracted from the `.fig`, but the frame could not be rendered locally, so exact spacing, placement, and responsive behavior are visual assumptions. The implementation places the existing fictional screening example beside the hero and account links in the hero; it omits the frame's artwork as requested. Its watchlist copy is adapted because the app has no watchlist. Public account links remain available in Production, while workspace previews remain Development-only.

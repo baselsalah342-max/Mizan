@@ -2,6 +2,7 @@
 """Check the running demo using only the Python standard library."""
 import argparse
 import re
+from decimal import Decimal
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from html import unescape
@@ -227,9 +228,24 @@ def main():
     client.request('/Analyst/Statements')
     client.request('/Account/Login')
     dashboard = PageLinks()
-    dashboard.feed(client.request('/Investor'))
+    dashboard_html = client.request('/Investor')
+    dashboard.feed(dashboard_html)
     assert '/Investor/Wallet' in dashboard.links
     assert dashboard.link_text['/Investor/Wallet'].strip() == 'Open Wallet'
+    for destination in ('/Portfolios', '/Alerts', '/Reports', '/Stocks/Details?ticker=NDFD', '/Stocks/Details?ticker=GZCM'):
+        assert destination in dashboard.links, destination
+    assert 'Illustrative trend shape only' in dashboard_html and 'not a saved watchlist' in dashboard_html
+    portfolio_html = client.request('/Portfolios')
+    portfolio_rows = re.findall(r'<tr><td><a href="/Portfolios/Details\?id=\d+">.*?</a></td><td class="number">(\d+)</td><td class="number">([\d,.]+)</td>', portfolio_html)
+    assert len(portfolio_rows) == 3
+    total = sum(Decimal(value.replace(',', '')) for _, value in portfolio_rows)
+    holdings = sum(int(count) for count, _ in portfolio_rows)
+    assert f'EGP {total:,.2f}' in dashboard_html
+    assert f'{holdings} / {holdings}' in dashboard_html
+    assert '+EGP 34,491.00' in unescape(dashboard_html)
+    screening = re.search(r'<ul class="investor-screening">(.*?)</ul>', dashboard_html, re.S).group(1)
+    status_counts = [int(count) for count in re.findall(r'<strong>(\d+)</strong>', screening)]
+    assert len(status_counts) == 3 and sum(status_counts) == holdings
     wallet_html = client.request('/Investor/Wallet')
     assert 'Available demo credits' in wallet_html and '1,200' in wallet_html
     assert 'Pending credits' in wallet_html and '500' in wallet_html
@@ -363,7 +379,9 @@ def main():
                 assert '/Investor/WalletHistory' in receipt_links.links and '/Investor/Wallet' in receipt_links.links
             assert 'DEMO-1042' not in client.request('/Investor/WalletHistory')
             client.request('/Investor/FundingReceipt?id=DEMO-1042', expected=404)
-            funding.request('/Investor')
+            reentry = PageLinks()
+            reentry.feed(funding.request('/Investor'))
+            assert reentry.link_text['/Investor/Wallet'].strip() == 'Open Wallet'
             balance = funding.request('/Investor/Wallet')
             assert ('1,700' if outcome == 'Confirmed' else '1,200') in balance
             assert 'Pending credits</small><strong>0</strong>' in balance
