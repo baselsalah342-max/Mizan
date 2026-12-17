@@ -11,7 +11,7 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 ROUTES = [
     '/', '/Account/Login', '/Account/Register', '/Investor', '/Investor/Wallet', '/Investor/AddFunds',
-    '/Investor/FundingReview?method=card', '/Investor/UploadReceipt',
+    '/Investor/FundingReview?method=card', '/Investor/WalletHistory', '/Investor/UploadReceipt',
     '/Investor/UploadReceipt?state=unreadable', '/Investor/ReceiptDetails?state=original',
     '/Investor/ReceiptDetails?state=corrected', '/Investor/FundingReview?method=bank&state=original',
     '/Investor/FundingReview?method=bank&state=corrected', '/Stocks',
@@ -90,7 +90,9 @@ def main():
         for route in ROUTES[3:] + ['/sToCkS', '/aDmIn/Users', '/iNvEsToR/wAlLeT', '/iNvEsToR/aDdFuNdS',
                                      '/iNvEsToR/fUnDiNgReViEw?method=card', '/iNvEsToR/uPlOaDrEcEiPt',
                                      '/iNvEsToR/rEcEiPtDeTaIlS?state=original', '/Investor/FundingStatus',
-                                     '/Investor/FundingStatus?handler=Transition', '/iNvEsToR/fUnDiNgStAtUs']:
+                                     '/Investor/FundingStatus?handler=Transition', '/iNvEsToR/fUnDiNgStAtUs',
+                                     '/Investor/FundingReceipt?id=DEMO-1042', '/iNvEsToR/wAlLeThIsToRy',
+                                     '/iNvEsToR/fUnDiNgReCeIpT?id=DEMO-1042']:
             client.request(route, expected=404)
             client.request(route, [('__RequestVerificationToken', token.token)], expected=404)
         print(f'PASS: {client.checks} production requests; preview links absent and workspace GET/POST blocked')
@@ -118,6 +120,10 @@ def main():
     assert 'Back to dashboard' in wallet.link_text['/Investor']
     client.request('/Investor')
     assert 'Add Funds' in wallet.link_text['/Investor/AddFunds']
+    assert 'History' in wallet.link_text['/Investor/WalletHistory']
+    empty = client.request('/Investor/WalletHistory')
+    assert 'DEMO-1042' not in empty and ('no ' in empty.lower() or 'empty' in empty.lower())
+    client.request('/Investor/FundingReceipt?id=DEMO-1042', expected=404)
     add_funds = PageLinks()
     add_funds.feed(client.request('/Investor/AddFunds'))
     assert 'Back to wallet' in add_funds.link_text['/Investor/Wallet']
@@ -196,6 +202,21 @@ def main():
                 funding.request('/Investor/FundingReview', [('method', 'bank'), ('state', invalid_state), ('__RequestVerificationToken', review.token)], expected=400)
             status = funding.post('/Investor/FundingReview', fields, review_path)
             assert 'Pending' in status and urlsplit(funding.last_url).path == '/Investor/FundingStatus'
+            status_links = PageLinks()
+            status_links.feed(status)
+            assert 'History' in status_links.link_text['/Investor/WalletHistory']
+            history = funding.request('/Investor/WalletHistory')
+            assert history.count('/Investor/FundingReceipt?id=DEMO-1042') == 1 and 'Pending' in history
+            history_links = PageLinks()
+            history_links.feed(history)
+            receipt_path = '/Investor/FundingReceipt?id=DEMO-1042'
+            assert receipt_path in history_links.links
+            assert '/Investor/Wallet' in history_links.links
+            receipt = funding.request(receipt_path)
+            assert all(value in receipt for value in ('DEMO-1042', '8 Dec 2026', '500', 'Pending'))
+            assert ('card' if method == 'card' else 'bank') in receipt.lower()
+            for bad in ('/Investor/FundingReceipt', '/Investor/FundingReceipt?id=invalid'):
+                funding.request(bad, expected=404)
             funding.post('/Investor/FundingStatus?handler=Transition', {'outcome': 'invalid'}, '/Investor/FundingStatus', expected=(400, 404, 409))
             pending = funding.request('/Investor/Wallet')
             assert '1,200' in pending and '500' in pending
@@ -212,11 +233,33 @@ def main():
             funding.post('/Investor/FundingStatus?handler=Transition', {'outcome': opposite}, review_path, expected=(400, 409))
             funding.post('/Investor/FundingStatus?handler=Transition', {'outcome': outcome}, review_path, expected=(400, 409))
             assert outcome in funding.request('/Investor/FundingStatus')
+            for _ in range(2):
+                history = funding.request('/Investor/WalletHistory')
+                assert history.count('/Investor/FundingReceipt?id=DEMO-1042') == 1 and outcome in history
+                receipt = funding.request('/Investor/FundingReceipt?id=DEMO-1042')
+                assert all(value in receipt for value in ('DEMO-1042', '8 Dec 2026', '500', outcome))
+                assert ('card' if method == 'card' else 'bank') in receipt.lower()
+                receipt_links = PageLinks()
+                receipt_links.feed(receipt)
+                assert '/Investor/WalletHistory' in receipt_links.links and '/Investor/Wallet' in receipt_links.links
+            assert 'DEMO-1042' not in client.request('/Investor/WalletHistory')
+            client.request('/Investor/FundingReceipt?id=DEMO-1042', expected=404)
             funding.request('/Investor')
             balance = funding.request('/Investor/Wallet')
             assert ('1,700' if outcome == 'Confirmed' else '1,200') in balance
             assert 'Pending credits</small><strong>0</strong>' in balance
             client.checks += funding.checks
+    # The same fixture reference resolves only the requesting session's transaction.
+    card_session, bank_session = DemoClient(options.base), DemoClient(options.base)
+    card_session.post('/Investor/FundingReview', {'method': 'card'}, '/Investor/FundingReview?method=card')
+    card_session.post('/Investor/FundingStatus?handler=Transition', {'outcome': 'Confirmed'}, '/Investor/FundingStatus')
+    bank_session.post('/Investor/FundingReview', {'method': 'bank', 'state': 'original'}, '/Investor/FundingReview?method=bank&state=original')
+    for session, method, outcome, balance in ((card_session, 'card', 'Confirmed', '1,700'), (bank_session, 'bank', 'Pending', '1,200')):
+        for path in ('/Investor/WalletHistory', '/Investor/FundingReceipt?id=DEMO-1042'):
+            html = session.request(path)
+            assert method in html.lower() and outcome in html
+        assert balance in session.request('/Investor/Wallet')
+        client.checks += session.checks
     # Competing terminal outcomes for an established session cannot both succeed.
     race = DemoClient(options.base)
     race.post('/Investor/FundingReview', {'method': 'card'}, '/Investor/FundingReview?method=card')

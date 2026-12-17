@@ -1,0 +1,28 @@
+@page
+@model Mizan.Pages.Investor.WalletHistoryModel
+@using Mizan.Demo
+@{ ViewData["Title"] = "Transaction History"; }
+
+<div class="notice">Simulated wallet · Fictional funding activity.</div>
+<div class="page-header">
+    <div><h1>Transaction History</h1><p>Demo funding history</p></div>
+    <a class="button secondary" asp-page="/Investor/Wallet">Back to wallet</a>
+</div>
+@if (Model.Funding is null)
+{
+    <p>No demo funding transactions yet.</p>
+}
+else
+{
+    <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Reference</th><th scope="col">Date</th><th scope="col">Method</th><th scope="col" class="number">Amount (EGP)</th><th scope="col" class="number">Demo credits</th><th scope="col">Status</th></tr></thead>
+        <tbody><tr>
+            <td><a asp-page="/Investor/FundingReceipt" asp-route-id="@ReceiptPreviewData.Reference">@ReceiptPreviewData.Reference</a></td>
+            <td class="date">@ReceiptPreviewData.Date</td>
+            <td>@(Model.Funding.Method == "card" ? "Demo card" : "Demo bank transfer")</td>
+            <td class="number">@ReceiptPreviewData.Amount</td>
+            <td class="number">@ReceiptPreviewData.Amount</td>
+            <td>@Model.Funding.Outcome</td>
+        </tr></tbody>
+    </table></div>
+}

@@ -1,0 +1,18 @@
+@page
+@model Mizan.Pages.Investor.FundingReceiptModel
+@using Mizan.Demo
+@{ ViewData["Title"] = "Funding Receipt"; }
+
+<div class="notice">Simulated funding receipt · No real payment took place.</div>
+<h1>Funding Receipt</h1>
+<section class="panel">
+    <h2>@ReceiptPreviewData.Reference · @Model.Funding.Outcome</h2>
+    <p>Date: @ReceiptPreviewData.Date</p>
+    <p>Method: @(Model.Funding.Method == "card" ? "Demo card" : "Demo bank transfer")</p>
+    <p>Amount: EGP @ReceiptPreviewData.Amount · @ReceiptPreviewData.Amount demo credits</p>
+    <p>Status: @Model.Funding.Outcome</p>
+</section>
+<div class="actions section">
+    <a class="button secondary" asp-page="/Investor/WalletHistory">Back to history</a>
+    <a class="button secondary" asp-page="/Investor/Wallet">Wallet</a>
+</div>
