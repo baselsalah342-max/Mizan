@@ -8,7 +8,10 @@
         <h1>Wallet</h1>
         <p>These credits are a sample balance and are not real funds.</p>
     </div>
-    <a class="button secondary" asp-page="/Investor/Index">Back to dashboard</a>
+    <div class="actions">
+        <a class="button" asp-page="/Investor/AddFunds">Add Funds</a>
+        <a class="button secondary" asp-page="/Investor/Index">Back to dashboard</a>
+    </div>
 </div>
 <div class="metrics">
     <div class="metric"><small>Available demo credits</small><strong>@WalletPreviewData.AvailableCredits.ToString("N0")</strong></div>

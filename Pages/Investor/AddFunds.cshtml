@@ -1,0 +1,18 @@
+@page
+@model Mizan.Pages.Investor.AddFundsModel
+@{ ViewData["Title"] = "Add Funds"; }
+
+<div class="notice">Simulated funding · No real payment will be made.</div>
+<h1>Add Funds</h1>
+<section class="panel">
+    <h2>Choose a demo method and amount</h2>
+    <p>Preset amount: EGP @Mizan.Pages.Investor.AddFundsModel.DemoAmount · @Mizan.Pages.Investor.AddFundsModel.DemoAmount demo credits. No real payment.</p>
+    <div class="actions">
+        <a class="button" asp-page="/Investor/FundingReview" asp-route-method="card">Demo card · EGP 500</a>
+        <a class="button secondary" asp-page="/Investor/FundingReview" asp-route-method="bank">Demo bank transfer · EGP 500</a>
+    </div>
+</section>
+<div class="actions section">
+    <a class="button secondary" asp-page="/Investor/Wallet">Back to wallet</a>
+    <a class="button secondary" asp-page="/Investor/Wallet">Cancel</a>
+</div>

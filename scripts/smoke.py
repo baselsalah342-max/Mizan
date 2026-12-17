@@ -9,7 +9,8 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 ROUTES = [
-    '/', '/Account/Login', '/Account/Register', '/Investor', '/Investor/Wallet', '/Stocks',
+    '/', '/Account/Login', '/Account/Register', '/Investor', '/Investor/Wallet', '/Investor/AddFunds',
+    '/Investor/FundingReview?method=card', '/Investor/FundingReview?method=bank', '/Stocks',
     '/Stocks/Details?ticker=NDFD', '/Portfolios', '/Portfolios/Details?id=1',
     '/Alerts', '/Reports', '/Analyst/Queue', '/Analyst/Result?ticker=CLOG',
     '/Analyst/Manual', '/Analyst/Activities', '/Analyst/Statements',
@@ -80,7 +81,8 @@ def main():
             assert '/Investor' not in html and '/Analyst' not in html and '/Admin' not in html
         token = PageLinks()
         token.feed(client.request('/Account/Login'))
-        for route in ROUTES[3:] + ['/sToCkS', '/aDmIn/Users', '/iNvEsToR/wAlLeT']:
+        for route in ROUTES[3:] + ['/sToCkS', '/aDmIn/Users', '/iNvEsToR/wAlLeT', '/iNvEsToR/aDdFuNdS',
+                                     '/iNvEsToR/fUnDiNgReViEw?method=card']:
             client.request(route, expected=404)
             client.request(route, [('__RequestVerificationToken', token.token)], expected=404)
         print(f'PASS: {client.checks} production requests; preview links absent and workspace GET/POST blocked')
@@ -107,6 +109,27 @@ def main():
     assert '/Investor' in wallet.links
     assert 'Back to dashboard' in wallet.link_text['/Investor']
     client.request('/Investor')
+    assert 'Add Funds' in wallet.link_text['/Investor/AddFunds']
+    add_funds = PageLinks()
+    add_funds.feed(client.request('/Investor/AddFunds'))
+    assert 'Back to wallet' in add_funds.link_text['/Investor/Wallet']
+    assert 'Cancel' in add_funds.link_text['/Investor/Wallet']
+    for method in ('card', 'bank'):
+        review_path = '/Investor/FundingReview?method=' + method
+        assert review_path in add_funds.links
+        review_html = client.request(review_path)
+        assert '500' in review_html and 'credits' in review_html.lower()
+        assert method in review_html.lower() and 'demo' in review_html.lower()
+        review = PageLinks()
+        review.feed(review_html)
+        assert 'Back' in review.link_text['/Investor/AddFunds']
+        assert 'Cancel' in review.link_text['/Investor/Wallet']
+        client.request('/Investor/AddFunds')
+        after = client.request('/Investor/Wallet')
+        assert 'Available demo credits' in after and '1,200' in after
+        assert 'Pending credits' in after and '500' in after
+    for route in ('/Investor/FundingReview', '/Investor/FundingReview?method=invalid'):
+        client.request(route, expected=404)
     for route in ['/Stocks/Details?ticker=UNKNOWN', '/Portfolios/Details?id=999']:
         client.request(route, expected=404)
     client.request('/Reports', {}, expected=400)

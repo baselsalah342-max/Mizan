@@ -1,5 +1,9 @@
 # Frontend inventory and decisions (FE-00)
 
+## Add Funds preview scope
+
+The newer `.design/Mizan-Final.fig` adds Wallet flows beyond the older 22-screen inventory. Its bank-transfer path goes through receipt upload and extracted-details review before funding review; this scoped preview links directly to a bank funding review and explicitly says receipt handling is unavailable. The design's confirmation and funding-status transitions remain deferred, so neither review changes the fictional Wallet balances.
+
 The approved reference is `.design/UI_UX.pdf` (27 pages). Pages 1–5 are foundations; pages 6–27 are the 22 approved screens. There was no existing application, schema, screen map or token file. Target: net10.0, installed SDK 10.0.114.
 
 The PDF contains inconsistent fictional totals: the portfolio list says 100% compliant while its detail includes an under-review holding; dashboard attention rows show Cairo Logistics under review while stock and scholar results show non-compliant. Use centralized fictional fixtures and computed portfolio totals; Cairo Logistics is non-compliant. Preserve the approved screen structure and record these fixture corrections rather than duplicating contradictory states.

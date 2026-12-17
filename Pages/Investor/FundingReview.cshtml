@@ -1,0 +1,22 @@
+@page
+@model Mizan.Pages.Investor.FundingReviewModel
+@{ ViewData["Title"] = "Review demo funding"; }
+
+<div class="notice">Funding preview only · No payment or balance change takes place.</div>
+<h1>Review demo funding</h1>
+<section class="panel">
+    <h2>@Model.MethodName</h2>
+    <p>EGP @Mizan.Pages.Investor.AddFundsModel.DemoAmount · @Mizan.Pages.Investor.AddFundsModel.DemoAmount demo credits</p>
+    @if (Model.IsBankTransfer)
+    {
+        <p>Receipt handling is not available in this preview. No receipt has been uploaded or reviewed.</p>
+    }
+    else
+    {
+        <p>No card details are collected and no payment has been made.</p>
+    }
+</section>
+<div class="actions section">
+    <a class="button secondary" asp-page="/Investor/AddFunds">Back</a>
+    <a class="button secondary" asp-page="/Investor/Wallet">Cancel</a>
+</div>
