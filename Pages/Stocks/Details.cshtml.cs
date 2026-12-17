@@ -20,11 +20,17 @@ public class DetailsModel : PageModel
         _ => "The sample ruling is under review. Passing financial rules alone does not establish compliance."
     };
 
-    public IActionResult OnGet(string? ticker)
+    public string Range { get; private set; } = "1M";
+    public DemoPriceChart? Chart { get; private set; }
+
+    public IActionResult OnGet(string? ticker, string? range)
     {
         var stock = SampleData.Stocks.FirstOrDefault(stock => string.Equals(stock.Ticker, ticker?.Trim(), StringComparison.OrdinalIgnoreCase));
         if (stock is null) return NotFound();
+        if (Request.Query.ContainsKey("range") && !PriceChartData.Ranges.Contains(range)) return BadRequest();
+        Range = range ?? "1M";
         Stock = stock;
+        if (PriceChartData.Supported(stock.Ticker)) Chart = PriceChartData.Create(stock.Ticker, Range);
         Rules = SampleData.Rules(stock.Ticker);
         Activities = StockPreviewData.Activities(stock.Ticker);
         return Page();

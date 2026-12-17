@@ -771,3 +771,16 @@ section + section {
   .analytics-table table { min-width: 0; }
   .analytics-table th, .analytics-table td { padding: 12px 8px; }
 }
+
+.price-chart-scroll { overflow-x: auto; max-width: 100%; }
+.price-candles { display: block; width: 100%; min-width: 620px; height: auto; }
+.price-candles text { font-family: inherit; }
+.actions[aria-label="Chart range"] a[aria-current="page"] {
+  background: var(--bone);
+  color: var(--onBone);
+}
+.actions[aria-label="Chart stock"] a[aria-current="page"] {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

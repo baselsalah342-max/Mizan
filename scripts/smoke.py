@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check the running demo using only the Python standard library."""
 import argparse
+import re
+from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from html import unescape
 from html.parser import HTMLParser
@@ -87,7 +89,7 @@ def main():
             assert '/Investor' not in html and '/Analyst' not in html and '/Admin' not in html
         token = PageLinks()
         token.feed(client.request('/Account/Login'))
-        for route in ROUTES[3:] + ['/sToCkS', '/aDmIn', '/aDmIn/Users', '/iNvEsToR/wAlLeT', '/iNvEsToR/aDdFuNdS',
+        for route in ROUTES[3:] + ['/sToCkS', '/Stocks/Details?ticker=GZCM&range=1Y', '/aDmIn', '/aDmIn/Users', '/iNvEsToR/wAlLeT', '/iNvEsToR/aDdFuNdS',
                                      '/iNvEsToR/fUnDiNgReViEw?method=card', '/iNvEsToR/uPlOaDrEcEiPt',
                                      '/iNvEsToR/rEcEiPtDeTaIlS?state=original', '/Investor/FundingStatus',
                                      '/Investor/FundingStatus?handler=Transition', '/iNvEsToR/fUnDiNgStAtUs',
@@ -107,6 +109,54 @@ def main():
         navigation.update(unescape(link) for link in parser.links)
     for link in sorted(navigation):
         client.request(link)
+    # Verify rendered OHLC values, independent chart geometry and marker alignment.
+    for ticker, quote in [('NDFD', 48.20), ('GZCM', 74.85)]:
+        for period, expected_count in [('1D', 24), ('1M', 31), ('1Y', 12)]:
+            html = client.request(f'/Stocks/Details?ticker={ticker}&range={period}')
+            assert 'Demo OHLC' in html and 'Up candle:' in html and 'Buy: B' in html and 'Sell: S' in html
+            assert re.search(r'aria-current="page"[^>]*>' + period + r'</a>', html)
+            links = PageLinks()
+            links.feed(html)
+            for candidate in ('1D', '1M', '1Y'):
+                assert f'/Stocks/Details?ticker={ticker}&range={candidate}' in links.links
+            for candidate in ('NDFD', 'GZCM'):
+                assert f'/Stocks/Details?ticker={candidate}&range={period}' in links.links
+            candle_nodes = re.findall(r'<g class="demo-candle" ([^>]*)>(.*?)</g>', html, re.S)
+            trade_nodes = re.findall(r'<g class="demo-trade" ([^>]*)>(.*?)</g>', html, re.S)
+            assert len(candle_nodes) == expected_count and len(trade_nodes) >= 2
+            attrs = lambda s: dict(re.findall(r'([\w-]+)="([^"]*)"', s))
+            candles = [attrs(node[0]) for node in candle_nodes]
+            dates = [datetime.fromisoformat(c['data-date']) for c in candles]
+            assert all(a < b for a, b in zip(dates, dates[1:]))
+            assert dates[-1].strftime('%Y-%m-%d %H:%M') == '2026-12-08 15:30'
+            span = dates[-1] - dates[0]
+            assert (span.days == 0 if period == '1D' else 20 <= span.days <= 31 if period == '1M' else 320 <= span.days <= 366)
+            for c in candles:
+                o, h, l, close = (float(c['data-' + k]) for k in ('open', 'high', 'low', 'close'))
+                assert 0 < l <= min(o, close) <= max(o, close) <= h
+            assert abs(float(candles[-1]['data-close']) - quote) < .001
+            low = min(float(c['data-low']) for c in candles) - 1
+            high = max(float(c['data-high']) for c in candles) + 1
+            kinds = set()
+            for attributes, body in trade_nodes:
+                trade = attrs(attributes)
+                index = int(trade['data-index'])
+                assert 0 <= index < len(candles)
+                kinds.add(trade['data-type'])
+                price = float(trade['data-price'])
+                assert price == float(candles[index]['data-close'])
+                circle = attrs(re.search(r'<circle ([^>]*)', body).group(1))
+                wick = attrs(re.search(r'<line ([^>]*)', candle_nodes[index][1]).group(1))
+                assert abs(float(circle['cx']) - float(wick['x1'])) < .02
+                assert abs(float(circle['cy']) - (20 + (high - price) / (high - low) * 210)) < .03
+                assert ('>B</text>' if trade['data-type'] == 'Buy' else '>S</text>') in body
+            assert kinds == {'Buy', 'Sell'}
+    default_chart = client.request('/Stocks/Details?ticker=NDFD')
+    assert re.search(r'aria-current="page"[^>]*>1M</a>', default_chart)
+    client.request('/Stocks/Details?ticker=NDFD&range=invalid', expected=400)
+    client.request('/Stocks/Details?ticker=NDFD&range=', expected=400)
+    client.request('/Stocks/Details?ticker=UNKNOWN', expected=404)
+    assert 'Cairo Logistics' in client.request('/Stocks/Details?ticker=CLOG')
     # Admin Analytics is the development entry point and all workspaces link back.
     welcome = PageLinks()
     welcome.feed(client.request('/'))
