@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the running demo using only the Python standard library."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from html import unescape
 from html.parser import HTMLParser
 from http.cookiejar import CookieJar
@@ -50,7 +51,8 @@ class PageLinks(HTMLParser):
 class DemoClient:
     def __init__(self, base):
         self.base = base.rstrip('/')
-        self.opener = build_opener(HTTPCookieProcessor(CookieJar()))
+        self.cookies = CookieJar()
+        self.opener = build_opener(HTTPCookieProcessor(self.cookies))
         self.checks = 0
 
     def request(self, path, data=None, expected=200):
@@ -59,16 +61,17 @@ class DemoClient:
             response = self.opener.open(request)
         except HTTPError as error:
             response = error
-        assert response.code == expected, f'{path}: expected {expected}, got {response.code}'
+        assert response.code in (expected if isinstance(expected, tuple) else (expected,)), f'{path}: expected {expected}, got {response.code}'
         self.checks += 1
+        self.last_url = response.geturl()
         return response.read().decode()
 
-    def post(self, path, fields, token_page=None):
+    def post(self, path, fields, token_page=None, expected=200):
         parser = PageLinks()
         parser.feed(self.request(token_page or urlsplit(path).path))
         assert parser.token, f'No antiforgery token: {path}'
         fields = list(fields.items()) if isinstance(fields, dict) else list(fields)
-        return self.request(path, fields + [('__RequestVerificationToken', parser.token)])
+        return self.request(path, fields + [('__RequestVerificationToken', parser.token)], expected=expected)
 
 
 def main():
@@ -86,7 +89,8 @@ def main():
         token.feed(client.request('/Account/Login'))
         for route in ROUTES[3:] + ['/sToCkS', '/aDmIn/Users', '/iNvEsToR/wAlLeT', '/iNvEsToR/aDdFuNdS',
                                      '/iNvEsToR/fUnDiNgReViEw?method=card', '/iNvEsToR/uPlOaDrEcEiPt',
-                                     '/iNvEsToR/rEcEiPtDeTaIlS?state=original']:
+                                     '/iNvEsToR/rEcEiPtDeTaIlS?state=original', '/Investor/FundingStatus',
+                                     '/Investor/FundingStatus?handler=Transition', '/iNvEsToR/fUnDiNgStAtUs']:
             client.request(route, expected=404)
             client.request(route, [('__RequestVerificationToken', token.token)], expected=404)
         print(f'PASS: {client.checks} production requests; preview links absent and workspace GET/POST blocked')
@@ -173,6 +177,67 @@ def main():
                   '/Investor/UploadReceipt?state=invalid', '/Investor/UploadReceipt?state=', '/Investor/ReceiptDetails',
                   '/Investor/ReceiptDetails?state=invalid', '/Investor/ReceiptDetails?state='):
         client.request(route, expected=404)
+    # Each independent browser session has exactly one server-controlled demo transaction.
+    for method in ('card', 'bank'):
+        for outcome in ('Confirmed', 'Failed'):
+            funding = DemoClient(options.base)
+            review_path = '/Investor/FundingReview?method=' + method
+            fields = {'method': method}
+            if method == 'bank':
+                fields['state'] = 'corrected'
+                review_path += '&state=corrected'
+            funding.request('/Investor/FundingStatus', expected=404)
+            funding.request('/Investor/FundingReview', fields, expected=400)
+            review = PageLinks()
+            review.feed(funding.request(review_path))
+            funding.request('/Investor/FundingStatus?handler=Transition', [('outcome', 'Confirmed'), ('__RequestVerificationToken', review.token)], expected=(400, 404, 409))
+            funding.request('/Investor/FundingReview', [('method', 'invalid'), ('__RequestVerificationToken', review.token)], expected=(400, 404))
+            for invalid_state in ('', 'forged'):
+                funding.request('/Investor/FundingReview', [('method', 'bank'), ('state', invalid_state), ('__RequestVerificationToken', review.token)], expected=400)
+            status = funding.post('/Investor/FundingReview', fields, review_path)
+            assert 'Pending' in status and urlsplit(funding.last_url).path == '/Investor/FundingStatus'
+            funding.post('/Investor/FundingStatus?handler=Transition', {'outcome': 'invalid'}, '/Investor/FundingStatus', expected=(400, 404, 409))
+            pending = funding.request('/Investor/Wallet')
+            assert '1,200' in pending and '500' in pending
+            funding.post('/Investor/FundingReview', fields, review_path)
+            status = funding.post('/Investor/FundingStatus?handler=Transition', {'outcome': outcome}, '/Investor/FundingStatus')
+            assert outcome in status and urlsplit(funding.last_url).path == '/Investor/FundingStatus'
+            status = funding.request('/Investor/FundingStatus')
+            assert outcome in status
+            funding.post('/Investor/FundingReview', fields, review_path)
+            other_method = {'method': 'bank', 'state': 'original'} if method == 'card' else {'method': 'card'}
+            unchanged = funding.post('/Investor/FundingReview', other_method, review_path)
+            assert outcome in unchanged and ('Demo card' if method == 'card' else 'Demo bank transfer') in unchanged
+            opposite = 'Failed' if outcome == 'Confirmed' else 'Confirmed'
+            funding.post('/Investor/FundingStatus?handler=Transition', {'outcome': opposite}, review_path, expected=(400, 409))
+            funding.post('/Investor/FundingStatus?handler=Transition', {'outcome': outcome}, review_path, expected=(400, 409))
+            assert outcome in funding.request('/Investor/FundingStatus')
+            funding.request('/Investor')
+            balance = funding.request('/Investor/Wallet')
+            assert ('1,700' if outcome == 'Confirmed' else '1,200') in balance
+            assert 'Pending credits</small><strong>0</strong>' in balance
+            client.checks += funding.checks
+    # Competing terminal outcomes for an established session cannot both succeed.
+    race = DemoClient(options.base)
+    race.post('/Investor/FundingReview', {'method': 'card'}, '/Investor/FundingReview?method=card')
+    token = PageLinks()
+    token.feed(race.request('/Investor/FundingStatus'))
+    cookie_header = '; '.join(cookie.name + '=' + cookie.value for cookie in race.cookies)
+    def compete(outcome):
+        request = Request(race.base + '/Investor/FundingStatus?handler=Transition',
+                          urlencode({'outcome': outcome, '__RequestVerificationToken': token.token}).encode(),
+                          headers={'Cookie': cookie_header})
+        try:
+            return build_opener().open(request).code
+        except HTTPError as error:
+            return error.code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(compete, ('Confirmed', 'Failed')))
+    assert sorted(results) == [200, 409], results
+    final_status = race.request('/Investor/FundingStatus')
+    final_balance = race.request('/Investor/Wallet')
+    assert ('Confirmed' in final_status and '1,700' in final_balance) or ('Failed' in final_status and '1,200' in final_balance)
+    client.checks += race.checks + 2
     for route in ['/Stocks/Details?ticker=UNKNOWN', '/Portfolios/Details?id=999']:
         client.request(route, expected=404)
     client.request('/Reports', {}, expected=400)

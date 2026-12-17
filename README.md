@@ -1,6 +1,6 @@
 # Mizan
 
-An ASP.NET Core Razor Pages frontend for a university Sharia stock-screening and portfolio project. All eight stocks, statements, holdings, alerts and users are fictional. All mutation, account, screening and report actions are explicitly simulated; navigating or reloading resets any response-only preview.
+An ASP.NET Core Razor Pages frontend for a university Sharia stock-screening and portfolio project. All eight stocks, statements, holdings, alerts and users are fictional. Mutation, account, screening and report actions are simulated. Most previews reset on navigation or reload; the development Wallet funding outcome lasts for the demo session or until the app restarts.
 
 ## Run
 

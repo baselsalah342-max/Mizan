@@ -1,5 +1,5 @@
 @page
-@using Mizan.Demo
+@model Mizan.Pages.Investor.WalletModel
 @{ ViewData["Title"] = "Wallet"; }
 
 <div class="notice">Simulated wallet · Fictional demo credits, separate from portfolio value.</div>
@@ -14,6 +14,8 @@
     </div>
 </div>
 <div class="metrics">
-    <div class="metric"><small>Available demo credits</small><strong>@WalletPreviewData.AvailableCredits.ToString("N0")</strong></div>
-    <div class="metric"><small>Pending credits</small><strong>@WalletPreviewData.PendingCredits.ToString("N0")</strong></div>
+    <div class="metric"><small>Available demo credits</small><strong>@Model.Available.ToString("N0")</strong></div>
+    <div class="metric"><small>Pending credits</small><strong>@Model.Pending.ToString("N0")</strong></div>
 </div>
+
+@if (Model.Funding is not null) { <p>Demo funding status: <a asp-page="/Investor/FundingStatus">@Model.Funding.Outcome</a></p> }

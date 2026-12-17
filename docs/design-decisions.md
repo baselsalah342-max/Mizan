@@ -2,7 +2,7 @@
 
 ## Add Funds preview scope
 
-The newer `.design/Mizan-Final.fig` adds Wallet flows beyond the older 22-screen inventory. Bank transfer uses built-in receipt samples and simulated extraction before funding review; no file is uploaded or parsed. The design's confirmation and funding-status transitions remain deferred, so neither review changes the fictional Wallet balances.
+The newer `.design/Mizan-Final.fig` adds Wallet flows beyond the older 22-screen inventory. Bank transfer uses built-in receipt samples and simulated extraction before funding review; no file is uploaded or parsed. Funding confirmation and outcomes update a single fictional transaction in the development session. Transaction history and final receipt pages remain deferred.
 
 The approved reference is `.design/UI_UX.pdf` (27 pages). Pages 1–5 are foundations; pages 6–27 are the 22 approved screens. There was no existing application, schema, screen map or token file. Target: net10.0, installed SDK 10.0.114.
 

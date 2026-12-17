@@ -3,7 +3,7 @@
 @using Mizan.Demo
 @{ ViewData["Title"] = "Review demo funding"; }
 
-<div class="notice">Funding preview only · No payment or balance change takes place.</div>
+<div class="notice">Simulated funding · No real payment takes place.</div>
 <h1>Review demo funding</h1>
 <section class="panel">
     <h2>@Model.MethodName</h2>
@@ -19,7 +19,10 @@
         <p>No card details are collected and no payment has been made.</p>
     }
 </section>
-<div class="actions section">
+<form method="post" class="actions section">
+    <input type="hidden" name="method" value="@(Model.IsBankTransfer ? "bank" : "card")" />
+    @if (Model.IsBankTransfer) { <input type="hidden" name="state" value="@Model.State" /> }
+    <button type="submit">Confirm demo funding</button>
     @if (Model.IsBankTransfer)
     {
         <a class="button secondary" asp-page="/Investor/ReceiptDetails" asp-route-state="@Model.State">Back</a>
@@ -29,4 +32,4 @@
         <a class="button secondary" asp-page="/Investor/AddFunds">Back</a>
     }
     <a class="button secondary" asp-page="/Investor/Wallet">Cancel</a>
-</div>
+</form>

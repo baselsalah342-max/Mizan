@@ -1,0 +1,20 @@
+@page
+@model Mizan.Pages.Investor.FundingStatusModel
+@using Mizan.Demo
+@{ ViewData["Title"] = "Funding Status"; }
+<div class="notice">Simulated funding · No real payment takes place.</div>
+<h1>Funding Status / @Model.Funding.Outcome</h1>
+<section class="panel">
+    <h2>@Model.Funding.Outcome · EGP @ReceiptPreviewData.Amount · @ReceiptPreviewData.Amount demo credits</h2>
+    <p>@(Model.Funding.Method == "card" ? "Demo card" : "Demo bank transfer") · @ReceiptPreviewData.Reference · @ReceiptPreviewData.Date</p>
+    @if (Model.Funding.ReceiptState == "corrected") { <p>Preset correction applied to this demo.</p> }
+    <p>Available demo credits: @(Model.Funding.Outcome == "Confirmed" ? "1,700" : "1,200")</p>
+</section>
+<div class="actions section">
+    @if (Model.Funding.Outcome == "Pending")
+    {
+        <form method="post" asp-page-handler="Transition"><button type="submit" name="outcome" value="Confirmed">Simulate confirmed</button></form>
+        <form method="post" asp-page-handler="Transition"><button type="submit" name="outcome" value="Failed" class="secondary">Simulate failed</button></form>
+    }
+    <a class="button secondary" asp-page="/Investor/Wallet">Wallet</a>
+</div>
