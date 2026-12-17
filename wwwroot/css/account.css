@@ -13,6 +13,9 @@
 .welcome-hero > section > p {
   font-size: 18px;
 }
+.welcome-actions {
+  margin-top: 28px;
+}
 .welcome-eyebrow {
   color: var(--sage);
   font-size: 14px !important;
@@ -54,19 +57,11 @@
   color: var(--muted);
   margin: 2px 0 12px;
 }
-.welcome-start {
-  margin-bottom: 0;
-  align-items: center;
-}
-.welcome-start h2 {
-  margin-bottom: 8px;
-}
-.welcome-start p,
-.three-columns .card p {
+.welcome-explore .card p:last-child {
   margin-bottom: 0;
 }
-.welcome-start .actions {
-  flex-shrink: 0;
+.welcome-explore .card h3 {
+  font-size: clamp(24px, 2.5vw, 34px);
 }
 .account-story {
   padding: 28px 0;

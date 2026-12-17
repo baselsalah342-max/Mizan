@@ -1,5 +1,9 @@
 # Frontend inventory and decisions (FE-00)
 
+## Post-Polish Landing
+
+The final Figma contains a separate Landing frame with the hero and two Explore Mizan themes. Its text and layer names were extracted from the `.fig`, but the frame could not be rendered locally, so exact spacing, placement, and responsive behavior are visual assumptions. The implementation places the existing fictional screening example beside the hero and account links in the hero; it omits the frame's artwork as requested. Its watchlist copy is adapted because the app has no watchlist. Public account links remain available in Production, while workspace previews remain Development-only.
+
 ## Admin Analytics
 
 The final Figma adds Admin Analytics beyond the older 22-screen inventory. This overview is explicitly assigned for the demo; it uses available fictional fixtures and labels any illustrative metrics.

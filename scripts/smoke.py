@@ -87,6 +87,11 @@ def main():
             html = client.request(route)
             assert 'Development-only preview' not in html
             assert '/Investor' not in html and '/Analyst' not in html and '/Admin' not in html
+            if route == '/':
+                landing = PageLinks()
+                landing.feed(html)
+                assert 'Sign in' in landing.link_text['/Account/Login']
+                assert 'Sign up' in landing.link_text['/Account/Register']
         token = PageLinks()
         token.feed(client.request('/Account/Login'))
         for route in ROUTES[3:] + ['/sToCkS', '/Stocks/Details?ticker=GZCM&range=1Y', '/aDmIn', '/aDmIn/Users', '/iNvEsToR/wAlLeT', '/iNvEsToR/aDdFuNdS',
@@ -160,6 +165,8 @@ def main():
     # Admin Analytics is the development entry point and all workspaces link back.
     welcome = PageLinks()
     welcome.feed(client.request('/'))
+    assert 'Sign in' in welcome.link_text['/Account/Login']
+    assert 'Sign up' in welcome.link_text['/Account/Register']
     assert 'Admin' in welcome.link_text['/Admin']
     dashboard_html = client.request('/Admin')
     assert 'fictional' in dashboard_html.lower() and 'illustrative' in dashboard_html.lower()
