@@ -1,5 +1,6 @@
 @page
 @model Mizan.Pages.Investor.FundingReviewModel
+@using Mizan.Demo
 @{ ViewData["Title"] = "Review demo funding"; }
 
 <div class="notice">Funding preview only · No payment or balance change takes place.</div>
@@ -9,7 +10,9 @@
     <p>EGP @Mizan.Pages.Investor.AddFundsModel.DemoAmount · @Mizan.Pages.Investor.AddFundsModel.DemoAmount demo credits</p>
     @if (Model.IsBankTransfer)
     {
-        <p>Receipt handling is not available in this preview. No receipt has been uploaded or reviewed.</p>
+        <p>Reference: @ReceiptPreviewData.Reference · Date: @ReceiptPreviewData.Date</p>
+        <p>Simulated extraction. No receipt was uploaded or parsed.</p>
+        @if (Model.State == "corrected") { <p>Preset correction applied to this demo.</p> }
     }
     else
     {
@@ -17,6 +20,13 @@
     }
 </section>
 <div class="actions section">
-    <a class="button secondary" asp-page="/Investor/AddFunds">Back</a>
+    @if (Model.IsBankTransfer)
+    {
+        <a class="button secondary" asp-page="/Investor/ReceiptDetails" asp-route-state="@Model.State">Back</a>
+    }
+    else
+    {
+        <a class="button secondary" asp-page="/Investor/AddFunds">Back</a>
+    }
     <a class="button secondary" asp-page="/Investor/Wallet">Cancel</a>
 </div>

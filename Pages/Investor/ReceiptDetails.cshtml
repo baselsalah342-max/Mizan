@@ -1,0 +1,24 @@
+@page
+@model Mizan.Pages.Investor.ReceiptDetailsModel
+@using Mizan.Demo
+@{ ViewData["Title"] = "Review Extracted Details"; }
+
+<div class="notice">Simulated extraction · No file was uploaded or parsed.</div>
+<h1>Review Extracted Details</h1>
+<section class="panel">
+    <p>Amount: EGP @ReceiptPreviewData.Amount · Date: @ReceiptPreviewData.Date</p>
+    <p>Reference: @ReceiptPreviewData.Reference · Bank transfer</p>
+    @if (Model.IsCorrected)
+    {
+        <p>Preset correction applied to this demo.</p>
+    }
+    else
+    {
+        <a class="button secondary" asp-page="/Investor/ReceiptDetails" asp-route-state="corrected">Use preset correction</a>
+    }
+</section>
+<div class="actions section">
+    <a class="button" asp-page="/Investor/FundingReview" asp-route-method="bank" asp-route-state="@Model.State">Continue to review</a>
+    <a class="button secondary" asp-page="/Investor/UploadReceipt">Retry</a>
+    <a class="button secondary" asp-page="/Investor/Wallet">Cancel</a>
+</div>

@@ -4,5 +4,5 @@ namespace Mizan.Pages.Investor;
 
 public class AddFundsModel : PageModel
 {
-    public const int DemoAmount = 500;
+    public const int DemoAmount = Mizan.Demo.ReceiptPreviewData.Amount;
 }

@@ -1,0 +1,33 @@
+@page
+@model Mizan.Pages.Investor.UploadReceiptModel
+@{ ViewData["Title"] = Model.IsUnreadable ? "Receipt unreadable" : "Upload Receipt"; }
+
+<div class="notice">Simulated extraction · No file is uploaded or parsed.</div>
+@if (Model.IsUnreadable)
+{
+    <h1>Receipt unreadable</h1>
+    <section class="panel">
+        <h2>We could not read the demo receipt</h2>
+        <p>Try the readable sample or cancel. Your demo balances remain unchanged.</p>
+    </section>
+    <div class="actions section">
+        <a class="button" asp-page="/Investor/UploadReceipt">Retry upload</a>
+        <a class="button secondary" asp-page="/Investor/Wallet">Cancel</a>
+    </div>
+}
+else
+{
+    <h1>Upload Receipt</h1>
+    <section class="panel">
+        <h2>Simulated bank transfer receipt</h2>
+        <p>Choose a sample receipt. No file is uploaded or parsed.</p>
+        <div class="actions">
+            <a class="button" asp-page="/Investor/ReceiptDetails" asp-route-state="original">Readable demo receipt</a>
+            <a class="button secondary" asp-page="/Investor/UploadReceipt" asp-route-state="unreadable">Unreadable demo receipt</a>
+        </div>
+    </section>
+    <div class="actions section">
+        <a class="button secondary" asp-page="/Investor/AddFunds">Back</a>
+        <a class="button secondary" asp-page="/Investor/Wallet">Cancel</a>
+    </div>
+}

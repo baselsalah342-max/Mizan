@@ -10,7 +10,10 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 ROUTES = [
     '/', '/Account/Login', '/Account/Register', '/Investor', '/Investor/Wallet', '/Investor/AddFunds',
-    '/Investor/FundingReview?method=card', '/Investor/FundingReview?method=bank', '/Stocks',
+    '/Investor/FundingReview?method=card', '/Investor/UploadReceipt',
+    '/Investor/UploadReceipt?state=unreadable', '/Investor/ReceiptDetails?state=original',
+    '/Investor/ReceiptDetails?state=corrected', '/Investor/FundingReview?method=bank&state=original',
+    '/Investor/FundingReview?method=bank&state=corrected', '/Stocks',
     '/Stocks/Details?ticker=NDFD', '/Portfolios', '/Portfolios/Details?id=1',
     '/Alerts', '/Reports', '/Analyst/Queue', '/Analyst/Result?ticker=CLOG',
     '/Analyst/Manual', '/Analyst/Activities', '/Analyst/Statements',
@@ -82,7 +85,8 @@ def main():
         token = PageLinks()
         token.feed(client.request('/Account/Login'))
         for route in ROUTES[3:] + ['/sToCkS', '/aDmIn/Users', '/iNvEsToR/wAlLeT', '/iNvEsToR/aDdFuNdS',
-                                     '/iNvEsToR/fUnDiNgReViEw?method=card']:
+                                     '/iNvEsToR/fUnDiNgReViEw?method=card', '/iNvEsToR/uPlOaDrEcEiPt',
+                                     '/iNvEsToR/rEcEiPtDeTaIlS?state=original']:
             client.request(route, expected=404)
             client.request(route, [('__RequestVerificationToken', token.token)], expected=404)
         print(f'PASS: {client.checks} production requests; preview links absent and workspace GET/POST blocked')
@@ -114,21 +118,60 @@ def main():
     add_funds.feed(client.request('/Investor/AddFunds'))
     assert 'Back to wallet' in add_funds.link_text['/Investor/Wallet']
     assert 'Cancel' in add_funds.link_text['/Investor/Wallet']
-    for method in ('card', 'bank'):
-        review_path = '/Investor/FundingReview?method=' + method
-        assert review_path in add_funds.links
+    assert '/Investor/FundingReview?method=card' in add_funds.links
+    assert '/Investor/UploadReceipt' in add_funds.links
+    card_html = client.request('/Investor/FundingReview?method=card')
+    assert 'Demo card' in card_html and '500' in card_html
+    card = PageLinks()
+    card.feed(card_html)
+    assert 'Back' in card.link_text['/Investor/AddFunds']
+    assert 'Cancel' in card.link_text['/Investor/Wallet']
+
+    upload_html = client.request('/Investor/UploadReceipt')
+    assert 'file' in upload_html.lower() and 'simulat' in upload_html.lower()
+    assert 'type="file"' not in upload_html.lower()
+    upload = PageLinks()
+    upload.feed(upload_html)
+    assert '/Investor/ReceiptDetails?state=original' in upload.links
+    assert '/Investor/UploadReceipt?state=unreadable' in upload.links
+    assert 'Back' in upload.link_text['/Investor/AddFunds']
+    assert 'Cancel' in upload.link_text['/Investor/Wallet']
+    unreadable_html = client.request('/Investor/UploadReceipt?state=unreadable')
+    assert 'unreadable' in unreadable_html.lower()
+    unreadable = PageLinks()
+    unreadable.feed(unreadable_html)
+    assert 'Retry' in unreadable.link_text['/Investor/UploadReceipt']
+    assert 'Cancel' in unreadable.link_text['/Investor/Wallet']
+    for state in ('original', 'corrected'):
+        details_path = '/Investor/ReceiptDetails?state=' + state
+        details_html = client.request(details_path)
+        assert '500' in details_html and '8 Dec 2026' in details_html and 'DEMO-1042' in details_html
+        details = PageLinks()
+        details.feed(details_html)
+        review_path = '/Investor/FundingReview?method=bank&state=' + state
+        assert review_path in details.links
+        assert 'Retry' in details.link_text['/Investor/UploadReceipt']
+        assert 'Cancel' in details.link_text['/Investor/Wallet']
+        if state == 'original':
+            assert '/Investor/ReceiptDetails?state=corrected' in details.links
+        else:
+            assert 'correction' in details_html.lower() and 'applied' in details_html.lower()
         review_html = client.request(review_path)
-        assert '500' in review_html and 'credits' in review_html.lower()
-        assert method in review_html.lower() and 'demo' in review_html.lower()
+        assert '500' in review_html and '8 Dec 2026' in review_html and 'DEMO-1042' in review_html
+        if state == 'corrected':
+            assert 'correction' in review_html.lower() and 'applied' in review_html.lower()
         review = PageLinks()
         review.feed(review_html)
-        assert 'Back' in review.link_text['/Investor/AddFunds']
+        assert 'Back' in review.link_text[details_path]
         assert 'Cancel' in review.link_text['/Investor/Wallet']
-        client.request('/Investor/AddFunds')
-        after = client.request('/Investor/Wallet')
-        assert 'Available demo credits' in after and '1,200' in after
-        assert 'Pending credits' in after and '500' in after
-    for route in ('/Investor/FundingReview', '/Investor/FundingReview?method=invalid'):
+    after = client.request('/Investor/Wallet')
+    assert 'Available demo credits' in after and '1,200' in after
+    assert 'Pending credits' in after and '500' in after
+    for route in ('/Investor/FundingReview', '/Investor/FundingReview?method=invalid',
+                  '/Investor/FundingReview?method=bank', '/Investor/FundingReview?method=bank&state=invalid',
+                  '/Investor/FundingReview?method=bank&state=', '/Investor/FundingReview?method=card&state=corrected',
+                  '/Investor/UploadReceipt?state=invalid', '/Investor/UploadReceipt?state=', '/Investor/ReceiptDetails',
+                  '/Investor/ReceiptDetails?state=invalid', '/Investor/ReceiptDetails?state='):
         client.request(route, expected=404)
     for route in ['/Stocks/Details?ticker=UNKNOWN', '/Portfolios/Details?id=999']:
         client.request(route, expected=404)
