@@ -4,7 +4,7 @@
 @{ ViewData["Title"] = "Dashboard"; }
 <div class="notice">Demo portfolio summary · Fictional holdings and transactions, shared with the portfolio pages. No live balances or market data.</div>
 <div class="two-columns">
-    <section><h1>Good morning, Mariam.</h1><p>This sample snapshot is @Model.CompliantPercent.ToString("0.0")% compliant by value. Review holdings awaiting a ruling or marked non-compliant below.</p><p>Portfolio value<br /><strong class="portfolio-value">EGP @Model.TotalValue.ToString("N2")</strong></p><div class="actions"><a class="button" href="/Portfolios/Index?create=true">New portfolio</a><a class="button secondary" href="/Alerts/Index">Open alerts</a></div></section>
+    <section><h1>Good morning, Mariam.</h1><p>This sample snapshot is @Model.CompliantPercent.ToString("0.0")% compliant by value. Review holdings awaiting a ruling or marked non-compliant below.</p><p>Portfolio value<br /><strong class="portfolio-value">EGP @Model.TotalValue.ToString("N2")</strong></p><div class="actions"><a class="button" href="/Portfolios/Index?create=true">New portfolio</a><a class="button secondary" href="/Alerts/Index">Open alerts</a><a class="button secondary" asp-page="/Investor/Wallet">Open Wallet</a></div></section>
     <section aria-label="Illustrative compliance by value">
         <svg class="compliance-rings" viewBox="0 0 300 300" role="img" aria-labelledby="compliance-title">
             <title id="compliance-title">@Model.CompliantPercent.ToString("0.0")% compliant by value; the inner rings show under-review and non-compliant shares</title>

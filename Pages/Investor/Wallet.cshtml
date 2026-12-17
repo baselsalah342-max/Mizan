@@ -1,0 +1,16 @@
+@page
+@using Mizan.Demo
+@{ ViewData["Title"] = "Wallet"; }
+
+<div class="notice">Simulated wallet · Fictional demo credits, separate from portfolio value.</div>
+<div class="page-header">
+    <div>
+        <h1>Wallet</h1>
+        <p>These credits are a sample balance and are not real funds.</p>
+    </div>
+    <a class="button secondary" asp-page="/Investor/Index">Back to dashboard</a>
+</div>
+<div class="metrics">
+    <div class="metric"><small>Available demo credits</small><strong>@WalletPreviewData.AvailableCredits.ToString("N0")</strong></div>
+    <div class="metric"><small>Pending credits</small><strong>@WalletPreviewData.PendingCredits.ToString("N0")</strong></div>
+</div>

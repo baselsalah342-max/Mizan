@@ -9,7 +9,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 ROUTES = [
-    '/', '/Account/Login', '/Account/Register', '/Investor', '/Stocks',
+    '/', '/Account/Login', '/Account/Register', '/Investor', '/Investor/Wallet', '/Stocks',
     '/Stocks/Details?ticker=NDFD', '/Portfolios', '/Portfolios/Details?id=1',
     '/Alerts', '/Reports', '/Analyst/Queue', '/Analyst/Result?ticker=CLOG',
     '/Analyst/Manual', '/Analyst/Activities', '/Analyst/Statements',
@@ -22,14 +22,25 @@ class PageLinks(HTMLParser):
     def __init__(self):
         super().__init__()
         self.links = []
+        self.link_text = {}
+        self.current_link = None
         self.token = None
 
     def handle_starttag(self, tag, attributes):
         attributes = dict(attributes)
         if tag == 'a' and attributes.get('href', '').startswith('/'):
-            self.links.append(attributes['href'])
+            self.current_link = attributes['href']
+            self.links.append(self.current_link)
         if tag == 'input' and attributes.get('name') == '__RequestVerificationToken':
             self.token = attributes.get('value')
+
+    def handle_data(self, data):
+        if self.current_link:
+            self.link_text[self.current_link] = self.link_text.get(self.current_link, '') + data
+
+    def handle_endtag(self, tag):
+        if tag == 'a':
+            self.current_link = None
 
 
 class DemoClient:
@@ -69,7 +80,7 @@ def main():
             assert '/Investor' not in html and '/Analyst' not in html and '/Admin' not in html
         token = PageLinks()
         token.feed(client.request('/Account/Login'))
-        for route in ROUTES[3:] + ['/sToCkS', '/aDmIn/Users']:
+        for route in ROUTES[3:] + ['/sToCkS', '/aDmIn/Users', '/iNvEsToR/wAlLeT']:
             client.request(route, expected=404)
             client.request(route, [('__RequestVerificationToken', token.token)], expected=404)
         print(f'PASS: {client.checks} production requests; preview links absent and workspace GET/POST blocked')
@@ -84,6 +95,18 @@ def main():
         navigation.update(unescape(link) for link in parser.links)
     for link in sorted(navigation):
         client.request(link)
+    dashboard = PageLinks()
+    dashboard.feed(client.request('/Investor'))
+    assert '/Investor/Wallet' in dashboard.links
+    assert dashboard.link_text['/Investor/Wallet'].strip() == 'Open Wallet'
+    wallet_html = client.request('/Investor/Wallet')
+    assert 'Available demo credits' in wallet_html and '1,200' in wallet_html
+    assert 'Pending credits' in wallet_html and '500' in wallet_html
+    wallet = PageLinks()
+    wallet.feed(wallet_html)
+    assert '/Investor' in wallet.links
+    assert 'Back to dashboard' in wallet.link_text['/Investor']
+    client.request('/Investor')
     for route in ['/Stocks/Details?ticker=UNKNOWN', '/Portfolios/Details?id=999']:
         client.request(route, expected=404)
     client.request('/Reports', {}, expected=400)
@@ -147,7 +170,7 @@ def main():
     assert 'Use at most two decimal places.' in client.post('/Admin/Stocks?handler=Price', quote | {'Quote.Price': '49.251'})
     assert 'Select a known listing.' in client.post('/Admin/Stocks?handler=Price', quote | {'Quote.Ticker': 'forged'})
     assert 'Simulated listing shown' in client.post('/Admin/Stocks?handler=Add', {'Listing.Ticker': 'DEMO', 'Listing.Company': 'Nile Delta Foods'})
-    print(f'PASS: {client.checks} requests; 21 page routes + linked navigation, every feature POST, invalid/forged inputs, read-only Admin standards')
+    print(f'PASS: {client.checks} requests; page routes and linked navigation, wallet balances, every feature POST, invalid/forged inputs, read-only Admin standards')
 
 
 
