@@ -1,31 +1,34 @@
 @page
 @model Mizan.Pages.Analyst.ManualModel
 @{ ViewData["Title"] = "Manual screening"; }
-<div class="page-header"><div><h1>Manual screening</h1><p>Re-screen a stock when new information arrives, without waiting for the next statement.</p></div><a class="button secondary" asp-page="Queue">Back to queue</a></div>
-<p class="notice">Demo only. These fictional statements and quotes illustrate the flow; the outcome is a sample, not a live screening.</p>
-@if(Model.Feedback is not null){<div class="feedback" role="status"><p>@Model.Feedback</p><a asp-page="Result" asp-route-ticker="@Model.Ticker">Open matching result and ruling</a></div>}
-<div class="two-columns">
-    <section class="panel"><h2>Run a screening</h2>
-        <div asp-validation-summary="All" role="alert"></div>
-        <form method="get">
-            <div class="field"><label asp-for="Ticker">Stock</label><select asp-for="Ticker" aria-describedby="stock-help">@foreach(var stock in Model.Stocks){<option value="@stock.Ticker">@stock.Company (@stock.Ticker)</option>}</select><span asp-validation-for="Ticker"></span><small id="stock-help">Choose a stock and load its available statements before previewing.</small></div>
-            <button type="submit" class="secondary">Load stock statements</button>
-        </form>
-        <form method="post" class="section">
-            <input type="hidden" name="Ticker" value="@Model.Ticker" />
-            <p>Selected stock: <strong>@(Model.Stock is null ? "No valid stock selected" : $"{Model.Stock.Company} ({Model.Stock.Ticker})")</strong></p>
-            <div class="field"><label asp-for="StandardId">Standard</label><select asp-for="StandardId"><option value="">Choose a standard</option><option value="@ResultFixtures.StandardId">@ResultFixtures.Standard</option></select><span asp-validation-for="StandardId"></span></div>
-            <div class="field"><label asp-for="StatementId">Financial statement</label><select asp-for="StatementId"><option value="">Choose a financial statement</option>@foreach(var statement in Model.Statements){<option value="@statement.Id">@statement.Label</option>}</select><span asp-validation-for="StatementId"></span>
-                @foreach(var statement in Model.Statements){<small>@statement.Label · Submitted @statement.Submitted.ToString("d MMM yyyy") by @statement.By.</small>}
-            </div>
-            <div class="field"><label for="price-quote">Price quote</label><input id="price-quote" readonly value="@(Model.Stock is null ? "Select a valid stock" : $"EGP {Model.Stock.Price:0.00} on {ResultFixtures.QuoteDate:d MMM yyyy, HH:mm}")" /><small>The sample quote represents the latest price used for market cap.</small></div>
-            <button type="submit">Preview screening</button>
-        </form>
-    </section>
-    <section><h2>Recent manual runs</h2><p>Fictional run history; previews do not add entries.</p><div class="table-wrap"><table>
-        <thead><tr><th scope="col">Stock</th><th scope="col">By</th><th scope="col">When</th><th scope="col">Outcome</th></tr></thead>
-        <tbody>@foreach(var run in ResultFixtures.RecentRuns){var stock = ResultFixtures.FindStock(run.Ticker)!;
-            <tr><td><a asp-page="Result" asp-route-ticker="@stock.Ticker">@stock.Company</a><small>@stock.Ticker</small></td><td>@run.By</td><td class="date">@run.Date.ToString("d MMM yyyy")</td><td><partial name="_Status" model="stock.Status" /></td></tr>
-        }</tbody>
-    </table></div></section>
-</div>
+<h1>Manual screening</h1>
+<partial name="_StaffFeedback" model="Model" />
+@if (Model.Unavailable) { return; }
+<form method="get" class="filters"><div class="field"><label asp-for="StockId">Stock</label><select asp-for="StockId">
+    <option value="">Choose stock</option>@foreach (var stock in Model.Stocks) { <option value="@stock.Id("stock_id")">@stock.Text("ticker") · @stock.Text("company")</option> }
+</select></div><button type="submit">Load statements</button></form>
+@if (Model.StockId.HasValue && Model.Statements.Count == 0) { <p>No current statements are recorded for this listing.</p> }
+@if (Model.StockId.HasValue && Model.Statements.Count > 0)
+{
+    <section class="panel section"><h2>Screening inputs</h2><p>Screening uses the selected statement, latest recorded quote and current activity breakdown for the chosen standard.</p>
+    <form method="post"><input asp-for="StockId" type="hidden" />
+        <div class="field"><label asp-for="StatementId">Financial statement</label><select asp-for="StatementId" required><option value="">Choose statement</option>
+            @foreach (var statement in Model.Statements) { <option value="@statement.Id("statement_id")">@statement.Date("period_end")?.ToString("d MMM yyyy") · v@statement.Id("version_no")</option> }
+        </select></div>
+        <div class="field"><label asp-for="StandardId">Active standard</label><select asp-for="StandardId" required><option value="">Choose standard</option>
+            @foreach (var standard in Model.Standards.Where(row => row.Flag("active"))) { <option value="@standard.Id("standard_id")">@standard.Text("name") v@standard.Text("version")</option> }
+        </select></div><button type="submit">Run screening</button>
+    </form></section>
+}
+<section class="section"><h2>Recent manual runs</h2>
+@if (Model.Runs.Count == 0) { <p>No manual runs for this selection.</p> }
+else
+{
+    <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Analyst</th><th>Screened (UTC)</th><th>Outcome</th></tr></thead><tbody>
+    @foreach (var row in Model.Runs)
+    {
+        <tr><td><a asp-page="Result" asp-route-id="@row.Id("result_id")">@row.Text("ticker") · @row.Text("company")</a></td><td>@row.Text("analyst")</td><td class="date">@row.Date("evaluated_at")?.ToString("d MMM yyyy HH:mm")</td><td>@row.Text("status")</td></tr>
+    }
+    </tbody></table></div>
+}
+</section>

@@ -1,0 +1,19 @@
+@model Mizan.Data.StandardsView
+<section class="section"><h2>Versions</h2><ul>
+@foreach (var version in Model.Versions)
+{
+    <li><a asp-route-standardId="@version.Id("standard_id")">@version.Text("name") v@version.Text("version")</a> · @(version.Flag("active") ? "Active" : "Inactive")</li>
+}
+</ul></section>
+<section class="section"><h2>Rules</h2><div class="table-wrap"><table><thead><tr><th>Metric</th><th>Limit</th><th>Author</th><th>Updated (UTC)</th></tr></thead><tbody>
+@foreach (var rule in Model.Rules)
+{
+    <tr><td>@rule.Text("metric")<small>Standard #@rule.Id("standard_id")</small></td><td>@rule.Text("operator") @rule.Number("threshold")?.ToString("0.####") @rule.Text("unit")</td><td>@rule.Text("author")</td><td class="date">@rule.Date("updated_at")?.ToString("d MMM yyyy")</td></tr>
+}
+</tbody></table></div></section>
+<section class="section"><h2>Recent rulings</h2><div class="table-wrap"><table><thead><tr><th>Stock</th><th>Decision</th><th>Justification</th><th>Analyst</th><th>Date (UTC)</th></tr></thead><tbody>
+@foreach (var ruling in Model.Rulings)
+{
+    <tr><td>@ruling.Text("ticker")<small>@ruling.Text("company")</small></td><td>@ruling.Text("decision")</td><td class="justification">@ruling.Text("justification")</td><td>@ruling.Text("analyst")</td><td class="date">@ruling.Date("decided_at")?.ToString("d MMM yyyy HH:mm")</td></tr>
+}
+</tbody></table></div></section>

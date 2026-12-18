@@ -1,48 +1,43 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
-using Mizan.Demo;
+using Mizan.Data;
+using static Mizan.Data.StaffStore;
 
 namespace Mizan.Pages.Analyst;
 
-public class ResultModel : PageModel
+public class ResultModel(StaffStore store, ILogger<ResultModel> logger) : StaffPageModel(store, logger)
 {
-    [BindProperty(SupportsGet = true)]
-    public string? Ticker { get; set; } = "CLOG";
-    [BindProperty, Required(ErrorMessage = "Choose a ruling.")]
-    public string? Decision { get; set; }
-    [BindProperty, Required(ErrorMessage = "Explain your ruling in the justification."), StringLength(2000, MinimumLength = 20, ErrorMessage = "Use 20 to 2000 characters for your justification.")]
-    public string? Justification { get; set; }
-    public Stock Stock { get; private set; } = null!;
-    public ScreeningRule[] Rules => SampleData.Rules(Stock.Ticker);
-    public int Passed => Rules.Count(rule => rule.Passes);
-    public string? Feedback { get; private set; }
+    public StaffRow? Result { get; private set; }
+    public IReadOnlyList<StaffRow> Rules { get; private set; } = [];
+    public IReadOnlyList<StaffRow> Activities { get; private set; } = [];
+    public IReadOnlyList<StaffRow> Rulings { get; private set; } = [];
+    [BindProperty] public int? ExpectedRulingId { get; set; }
+    [BindProperty, Required] public string? Decision { get; set; } = "review";
+    [BindProperty, Required, StringLength(2000, MinimumLength = 20)] public string? Justification { get; set; }
 
-    public IActionResult OnGet()
+    public Task<IActionResult> OnGetAsync(int id) => id <= 0
+        ? Task.FromResult<IActionResult>(NotFound()) : LoadAsync(() => RefreshAsync(id));
+
+    public Task<IActionResult> OnPostAsync(int id)
     {
-        if (!LoadStock()) return NotFound();
-        Decision = "review";
-        return Page();
+        if (id <= 0) return Task.FromResult<IActionResult>(NotFound());
+        if (ExpectedRulingId is not >= 0) return Task.FromResult<IActionResult>(BadRequest());
+        if (Justification?.Trim().Length < 20)
+            ModelState.AddModelError(nameof(Justification), "Enter at least 20 characters of justification.");
+        return SaveAsync("ScholarRuling", () => RefreshAsync(id), () =>
+        {
+            Feedback = "Ruling saved.";
+            return RedirectToPage(new { id });
+        }, Id("@ResultId", id), Text("@Action", Decision, 10), Text("@Justification", Justification, 2000), Id("@ExpectedRulingId", ExpectedRulingId));
     }
 
-    public IActionResult OnPost()
+    private async Task RefreshAsync(int id)
     {
-        if (!LoadStock()) return NotFound();
-        if (Decision is not null && Decision is not "confirm" and not "override" and not "review")
-            ModelState.AddModelError(nameof(Decision), "Choose one of the listed rulings.");
-        if (!string.IsNullOrWhiteSpace(Justification) && Justification.Trim().Length < 20)
-            ModelState.AddModelError(nameof(Justification), "Use at least 20 non-padding characters for your justification.");
-        if (!ModelState.IsValid) return Page();
-        var outcome = Decision switch { "confirm" => Stock.Status, "override" => "Compliant", _ => "Under review" };
-        Feedback = $"Demo ruling preview: {outcome} for {Stock.Ticker}. Nothing was saved or sent to investors.";
-        return Page();
-    }
-
-    private bool LoadStock()
-    {
-        var stock = ResultFixtures.FindStock(Ticker);
-        if (stock is null) return false;
-        Stock = stock;
-        return true;
+        var result = await ReadAsync("StaffResult", Id("@ResultId", id));
+        Result = result[0].Single();
+        Rules = result[1];
+        Activities = result[2];
+        Rulings = result[3];
+        ExpectedRulingId ??= Rulings.FirstOrDefault()?.Id("ruling_id") ?? 0;
     }
 }

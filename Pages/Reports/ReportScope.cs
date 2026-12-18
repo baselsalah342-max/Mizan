@@ -1,18 +1,18 @@
-using Mizan.Demo;
 namespace Mizan.Pages.Reports;
 
-public record ScopeTarget(string Id, string Name);
-// A single scope and one target prevent reports from mixing unrelated portfolios or companies.
 public static class ReportScope
 {
-    public static readonly string[] Types = ["Compliance summary", "Stock detail"];
-    public static readonly string[] Scopes = ["Portfolio", "Stock", "Company"];
-    public static ScopeTarget[] Targets(string scope) => scope switch
+    public static IReadOnlyList<string> Types { get; } = ["Compliance summary", "Stock detail"];
+    public static IReadOnlyList<string> Scopes { get; } = ["Portfolio", "Stock", "Company"];
+    public static IReadOnlyList<string> IncludeOptions { get; } = ["Rules and activities", "Summary only"];
+
+    public static string Selection(string scope, int target) => $"{scope}:{target}";
+
+    public static bool TryGetTarget(string scope, string? selection, out int target)
     {
-        "Portfolio" => PortfolioFixtures.All.Select(portfolio => new ScopeTarget(portfolio.Id.ToString(), portfolio.Name)).ToArray(),
-        "Stock" => SampleData.Stocks.Select(s => new ScopeTarget(s.Ticker, $"{s.Company} ({s.Ticker})")).ToArray(),
-        "Company" => SampleData.Stocks.Select(s => new ScopeTarget(s.Ticker, s.Company)).ToArray(),
-        _ => []
-    };
-    public static bool IsValid(string? scope, string? target) => scope is not null && Scopes.Contains(scope) && Targets(scope).Any(t => t.Id == target);
+        target = 0;
+        var prefix = scope + ":";
+        return Scopes.Contains(scope) && selection is not null && selection.StartsWith(prefix, StringComparison.Ordinal)
+            && int.TryParse(selection.AsSpan(prefix.Length), out target) && target > 0;
+    }
 }

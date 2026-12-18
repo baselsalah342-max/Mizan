@@ -1,3 +1,4 @@
+SET QUOTED_IDENTIFIER ON;
 -- Mizan Phase 1: run once inside a newly created empty database.
 -- Names follow sharia_logical_erd.drawio (phase4, 25 November 2026).
 -- Datetimes are UTC by convention. No real authentication is implemented.
@@ -87,6 +88,7 @@ CREATE TABLE dbo.[Transaction] (
     unit_price decimal(19,4) NOT NULL,
     transacted_at datetime2(0) NOT NULL,
     holding_id int NOT NULL,
+    request_id uniqueidentifier NULL,
     CONSTRAINT FK_Transaction_Portfolio FOREIGN KEY (portfolio_id) REFERENCES dbo.Portfolio(portfolio_id),
     CONSTRAINT FK_Transaction_Stock FOREIGN KEY (stock_id) REFERENCES dbo.Stock(stock_id),
     CONSTRAINT FK_Transaction_Holding FOREIGN KEY (holding_id, portfolio_id, stock_id)
@@ -94,6 +96,9 @@ CREATE TABLE dbo.[Transaction] (
     CONSTRAINT CK_Transaction_Type CHECK (type IN ('BUY', 'SELL')),
     CONSTRAINT CK_Transaction_Values CHECK (quantity > 0 AND unit_price > 0)
 );
+
+CREATE UNIQUE INDEX UX_Transaction_Request ON dbo.[Transaction](portfolio_id, request_id)
+    WHERE request_id IS NOT NULL;
 
 CREATE TABLE dbo.Price_Quote (
     price_quote_id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_Price_Quote PRIMARY KEY,
@@ -261,6 +266,7 @@ CREATE TABLE dbo.Alert (
     previous_status nvarchar(20) NOT NULL,
     new_status nvarchar(20) NOT NULL,
     handled_at datetime2(0) NULL,
+    dismissed_at datetime2(0) NULL,
     archived_at datetime2(0) NULL,
     portfolio_id int NOT NULL,
     CONSTRAINT FK_Alert_Recipient FOREIGN KEY (recipient_user_id) REFERENCES dbo.[User](user_id),
@@ -271,8 +277,14 @@ CREATE TABLE dbo.Alert (
     CONSTRAINT CK_Alert_New CHECK (new_status IN (N'Compliant', N'Non-compliant', N'Under review')),
     CONSTRAINT CK_Alert_Handled CHECK ((state = 'handled' AND handled_at IS NOT NULL) OR (state <> 'handled' AND handled_at IS NULL)),
     CONSTRAINT CK_Alert_Handled_Date CHECK (handled_at IS NULL OR handled_at >= created_at),
-    CONSTRAINT CK_Alert_Archived_Date CHECK (archived_at IS NULL OR archived_at >= created_at)
+    CONSTRAINT CK_Alert_Archived_Date CHECK (archived_at IS NULL OR archived_at >= created_at),
+    CONSTRAINT CK_Alert_Dismissed_Date CHECK (
+        (state = 'dismissed' AND dismissed_at IS NOT NULL AND dismissed_at >= created_at
+            AND (archived_at IS NULL OR archived_at >= dismissed_at))
+        OR (state <> 'dismissed' AND dismissed_at IS NULL AND archived_at IS NULL))
 );
+
+CREATE INDEX IX_Alert_ArchiveDue ON dbo.Alert(state, archived_at, dismissed_at);
 
 CREATE TABLE dbo.Report (
     report_id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_Report PRIMARY KEY,
@@ -283,6 +295,7 @@ CREATE TABLE dbo.Report (
     portfolio_id int NULL,
     stock_id int NULL,
     company_id int NULL,
+    request_id uniqueidentifier NULL,
     CONSTRAINT FK_Report_Requester FOREIGN KEY (requester_user_id) REFERENCES dbo.[User](user_id),
     CONSTRAINT FK_Report_Portfolio FOREIGN KEY (portfolio_id) REFERENCES dbo.Portfolio(portfolio_id),
     CONSTRAINT FK_Report_Stock FOREIGN KEY (stock_id) REFERENCES dbo.Stock(stock_id),
@@ -293,5 +306,8 @@ CREATE TABLE dbo.Report (
         (CASE WHEN stock_id IS NULL THEN 0 ELSE 1 END) +
         (CASE WHEN company_id IS NULL THEN 0 ELSE 1 END) = 1)
 );
+
+CREATE UNIQUE INDEX UX_Report_Request ON dbo.Report(requester_user_id, request_id)
+    WHERE request_id IS NOT NULL;
 
 COMMIT TRANSACTION;

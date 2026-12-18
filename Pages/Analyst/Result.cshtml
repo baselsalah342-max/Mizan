@@ -1,54 +1,30 @@
 @page
 @model Mizan.Pages.Analyst.ResultModel
-@{ ViewData["Title"] = Model.Stock.Company + " · Result and ruling"; }
-<div class="page-header">
-    <div><h1>@Model.Stock.Company</h1><p>@Model.Stock.Ticker · Screened <time datetime="@ResultFixtures.ScreenedDate(Model.Stock.Ticker).ToString("yyyy-MM-dd")">@ResultFixtures.ScreenedDate(Model.Stock.Ticker).ToString("d MMM yyyy")</time> against @ResultFixtures.Standard. Automated demo outcome: @Model.Stock.Status.ToLowerInvariant().</p></div>
-    <a class="button secondary" asp-page="Queue">Back to queue</a>
-</div>
-@if(Model.Feedback is not null){<div class="feedback" role="status"><strong>Ruling preview submitted</strong><p>@Model.Feedback</p><a asp-page="Queue">Return to review queue</a></div>}
-<div class="two-columns">
-    <div>
-        <section class="panel">
-            <h2>Screening result</h2>
-            <div class="ring-chart" style="width:180px;height:180px;background:conic-gradient(var(--sage) 0 @(Model.Passed * 100 / Model.Rules.Length)%,var(--line) 0)">
-                <div><strong>@Model.Passed/@Model.Rules.Length</strong><small>rules pass</small></div>
-            </div>
-            <p class="section"><partial name="_Status" model="Model.Stock.Status" /></p>
-            @foreach(var failed in Model.Rules.Where(rule => !rule.Passes)){
-                <p>@failed.Name is @failed.Measured.ToString("0.0")%, @((failed.Measured - failed.Limit).ToString("0.0")) percentage points over the @failed.Limit.ToString("0.#")% limit.</p>
-            }
-            <small>Fictional sample measurements. A ruling is simulated for this response only.</small>
-        </section>
-        <section class="section"><h2>Rule evaluations</h2><div class="table-wrap"><table>
-            <thead><tr><th scope="col">Rule</th><th scope="col" class="number">Measured</th><th scope="col" class="number">Limit</th><th scope="col">Result</th></tr></thead>
-            <tbody>@foreach(var rule in Model.Rules){var status = rule.Passes ? "Pass" : "Fail";
-                <tr><td>@rule.Name</td><td class="number">@rule.Measured.ToString("0.0")%</td><td class="number">at most @rule.Limit.ToString("0.#")%</td><td><partial name="_Status" model="status" /></td></tr>
-            }</tbody>
-        </table></div></section>
-        <section><h2>Activities counted in this result</h2><div class="table-wrap"><table>
-            <thead><tr><th scope="col">Activity</th><th scope="col" class="number">Share</th><th scope="col">Classification</th></tr></thead>
-            <tbody>@foreach(var activity in ResultFixtures.Activities(Model.Stock.Ticker)){
-                <tr><td>@activity.Name</td><td class="number">@activity.Share.ToString("0.#")%</td><td><partial name="_Status" model="activity.Classification" /></td></tr>
-            }</tbody>
-        </table></div></section>
-        <section><h2>Earlier rulings</h2><div class="table-wrap"><table>
-            <thead><tr><th scope="col">Analyst</th><th scope="col">Decision</th><th scope="col">Date</th></tr></thead>
-            <tbody>@foreach(var ruling in ResultFixtures.EarlierRulings(Model.Stock.Ticker)){
-                <tr><td>@ruling.Analyst</td><td class="justification">@ruling.Decision</td><td class="date">@ruling.Date.ToString("d MMM yyyy")</td></tr>
-            }</tbody>
-        </table>@if(ResultFixtures.EarlierRulings(Model.Stock.Ticker).Length == 0){<p class="empty">No earlier sample rulings for this stock.</p>}</div></section>
-    </div>
-    <div><section class="panel"><h2>Your ruling</h2>
-        <form method="post">
-            <input type="hidden" asp-for="Ticker" />
-            <div asp-validation-summary="All" role="alert"></div>
-            <fieldset><legend>Choose a ruling</legend>
-                <label class="card"><input type="radio" asp-for="Decision" id="ruling-confirm" value="confirm" /> Confirm @Model.Stock.Status.ToLowerInvariant()<small class="block">The automated demo outcome stands.</small></label>
-                <label class="card"><input type="radio" asp-for="Decision" id="ruling-override" value="override" /> Override to compliant<small class="block">Explain why the flagged rule or activity does not apply.</small></label>
-                <label class="card"><input type="radio" asp-for="Decision" id="ruling-review" value="review" /> Keep under review<small class="block">Hold the result until new figures arrive.</small></label>
-            </fieldset>
-            <div class="field"><label asp-for="Justification">Justification</label><textarea asp-for="Justification" rows="6" maxlength="2000" required aria-describedby="justification-help"></textarea><span asp-validation-for="Justification"></span><small id="justification-help">Use 20–2000 characters. In a live system, investors would see this explanation. This demo does not publish it.</small></div>
-            <div class="actions"><button type="submit">Preview ruling</button><a class="button secondary" asp-page="Queue">Cancel</a></div>
-        </form>
-    </section></div>
-</div>
+@{ ViewData["Title"] = "Result and ruling"; }
+<p><a asp-page="Queue">← Review queue</a></p>
+<partial name="_StaffFeedback" model="Model" />
+@if (Model.Result is not { } result) { return; }
+<h1>@result.Text("ticker") · @result.Text("company")</h1>
+<p>Automated outcome <partial name="_Status" model='@result.Text("automated_outcome")' /> · Effective status <partial name="_Status" model='@result.Text("status")' /></p>
+<p>@result.Text("standard_name") v@result.Text("standard_version") · Statement v@result.Id("statement_version"), period ending @result.Date("period_end")?.ToString("d MMM yyyy") · Quote EGP @result.Number("price")?.ToString("N2")</p>
+<p>@(result.Text("trigger_type") == "AUTO" ? "Automatic screening" : "Manual screening") · @result.Text("reason_summary")</p>
+<div class="two-columns section">
+<section><h2>Financial rules</h2><div class="table-wrap"><table><thead><tr><th>Metric</th><th class="number">Measured</th><th>Limit</th><th>Result</th></tr></thead><tbody>
+@foreach (var rule in Model.Rules) { <tr><td>@rule.Text("metric")</td><td class="number">@rule.Number("measured_value")?.ToString("0.####") @rule.Text("unit")</td><td>@rule.Text("operator") @rule.Number("threshold")?.ToString("0.####")</td><td>@(rule.Flag("passed") ? "Pass" : "Fail")</td></tr> }
+</tbody></table></div></section>
+<section><h2>Company activities</h2><div class="table-wrap"><table><thead><tr><th>Activity</th><th class="number">Share (%)</th><th>Classification</th></tr></thead><tbody>
+@foreach (var activity in Model.Activities) { <tr><td>@activity.Text("name")<small>@activity.Text("description")</small></td><td class="number">@activity.Number("revenue_share")?.ToString("0.####")</td><td>@activity.Text("classification")</td></tr> }
+</tbody></table></div></section></div>
+<section class="panel section"><h2>Record a ruling</h2><form method="post" asp-route-id="@result.Id("result_id")">
+    <input asp-for="ExpectedRulingId" type="hidden" />
+    <fieldset><legend>Decision</legend><div class="radio-group">
+        <label><input asp-for="Decision" id="confirm" type="radio" value="confirm" /> Confirm automated outcome</label>
+        <label><input asp-for="Decision" id="override" type="radio" value="override" /> Override to Compliant</label>
+        <label><input asp-for="Decision" id="review" type="radio" value="review" /> Keep Under review</label>
+    </div></fieldset>
+    <div class="field"><label asp-for="Justification">Justification</label><textarea asp-for="Justification" minlength="20" maxlength="2000" rows="4" required></textarea></div>
+    <button type="submit">Save ruling</button>
+</form></section>
+<section><h2>Ruling history</h2><div class="table-wrap"><table><thead><tr><th>Analyst</th><th>Decision</th><th>Justification</th><th>Date (UTC)</th></tr></thead><tbody>
+@foreach (var ruling in Model.Rulings) { <tr><td>@ruling.Text("analyst")</td><td>@ruling.Text("decision")</td><td class="justification">@ruling.Text("justification")</td><td class="date">@ruling.Date("decided_at")?.ToString("d MMM yyyy HH:mm")</td></tr> }
+</tbody></table></div></section>

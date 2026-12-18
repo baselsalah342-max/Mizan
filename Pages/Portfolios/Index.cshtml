@@ -2,34 +2,52 @@
 @model Mizan.Pages.Portfolios.IndexModel
 @{ ViewData["Title"] = "Portfolios"; }
 <div class="page-header">
-    <div><h1>Portfolios</h1><p>Create portfolios to group holdings and track how compliant each one is.</p></div>
-    <a class="button" asp-page="Index" asp-route-create="true">New portfolio</a>
+    <div><h1>Portfolios</h1><p>Group your holdings and track their compliance.</p></div>
+    @if (!Model.Unavailable)
+    {
+        <a class="button" asp-page="Index" asp-route-create="true" asp-route-ticker="@Model.Ticker">New portfolio</a>
+    }
 </div>
-@if (Model.Feedback is not null)
+@if (Model.Unavailable)
 {
-    <div class="feedback" role="status">@Model.Feedback</div>
+    <div class="notice" role="alert">Portfolios are temporarily unavailable. Try again later.</div>
+    return;
 }
 @if (Model.ShowCreate)
 {
     <section class="panel" aria-labelledby="create-title">
-        <h2 id="create-title">New portfolio preview</h2>
-        <p>Try a name for a fictional portfolio. This preview does not save anything.</p>
-        <form method="post" asp-page-handler="Create">
-            <div asp-validation-summary="ModelOnly" role="alert"></div>
-            <div class="field"><label asp-for="Name">Portfolio name</label><input asp-for="Name" maxlength="80" required autofocus /><span asp-validation-for="Name"></span></div>
-            <div class="actions"><a class="button secondary" asp-page="Index">Cancel</a><button type="submit">Preview portfolio</button></div>
+        <h2 id="create-title">New portfolio</h2>
+        <form method="post" asp-page-handler="Create" asp-route-ticker="@Model.Ticker">
+            <div asp-validation-summary="All" role="alert"></div>
+            <div class="field"><label asp-for="Name">Portfolio name</label><input asp-for="Name" maxlength="80" required autofocus /></div>
+            <div class="actions"><a class="button secondary" asp-page="Index" asp-route-ticker="@Model.Ticker">Cancel</a><button type="submit">Create portfolio</button></div>
         </form>
     </section>
 }
-<div class="table-wrap section">
-    <table>
-        <caption class="muted">Fictional sample portfolios · Values in EGP as of 9 Dec 2026</caption>
+@if (Model.Ticker is not null)
+{
+    <p>Choose a portfolio to record a trade for @Model.Ticker.</p>
+}
+@if (Model.Portfolios.Count == 0)
+{
+    <div class="panel empty"><h2>No portfolios yet</h2><p>Create a portfolio to start recording trades.</p></div>
+}
+else
+{
+    <div class="table-wrap section"><table>
+        <caption class="muted">Values use the latest recorded quotes. Holdings without a quote are excluded from value and compliance percentages.</caption>
         <thead><tr><th scope="col">Portfolio</th><th scope="col" class="number">Holdings</th><th scope="col" class="number">Value (EGP)</th><th scope="col" class="number">Compliant by value</th><th scope="col">Created</th></tr></thead>
         <tbody>
         @foreach (var portfolio in Model.Portfolios)
         {
-            <tr><td><a asp-page="Details" asp-route-id="@portfolio.Id">@portfolio.Name</a></td><td class="number">@portfolio.Holdings.Length</td><td class="number">@portfolio.Value.ToString("N2")</td><td class="number">@portfolio.CompliantPercent.ToString("N1")%</td><td class="date">@portfolio.Created.ToString("d MMM yyyy")</td></tr>
+            <tr>
+                <td><a asp-page="Details" asp-route-id="@portfolio.Id" asp-route-add="@(Model.Ticker is not null ? true : (bool?)null)" asp-route-ticker="@Model.Ticker">@portfolio.Name</a></td>
+                <td class="number">@portfolio.HoldingCount</td>
+                <td class="number">@portfolio.Value.ToString("N2") @if (portfolio.UnpricedHoldings > 0) { <small>@portfolio.UnpricedHoldings unpriced</small> }</td>
+                <td class="number">@(portfolio.CompliantPercent is { } percent ? $"{percent:N1}%" : "—")</td>
+                <td class="date">@portfolio.CreatedAt.ToString("d MMM yyyy")</td>
+            </tr>
         }
         </tbody>
-    </table>
-</div>
+    </table></div>
+}

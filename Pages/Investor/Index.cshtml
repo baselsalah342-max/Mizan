@@ -1,46 +1,100 @@
 @page
 @model Mizan.Pages.Investor.IndexModel
-@using System.Globalization
 @{ ViewData["Title"] = "Dashboard"; }
-<div class="notice">Demo portfolio summary · Fictional holdings and transactions, shared with the portfolio pages. No live balances or market data.</div>
+
 <div class="page-header">
-    <div><p class="muted">Investor workspace</p><h1>Your investments, in perspective.</h1><p>Welcome back, Mariam. Explore your fictional portfolio and sample stocks.</p></div>
-    <div class="actions"><a class="button" asp-page="/Portfolios/Index">Open portfolios</a><a class="button secondary" asp-page="/Alerts/Index">Open alerts</a><a class="button secondary" asp-page="/Investor/Wallet">Open Wallet</a><a class="button secondary" asp-page="/Reports/Index">Reports</a></div>
+    <div><h1>Investor dashboard</h1><p>Welcome, @User.Identity?.Name.</p></div>
+    <div class="actions">
+        <a class="button" asp-page="/Portfolios/Index">Open portfolios</a>
+        <a class="button secondary" asp-page="/Stocks/Index">Open stock screener</a>
+        <a class="button secondary" asp-page="/Investor/Wallet">Open Wallet</a>
+        <a class="button secondary" asp-page="/Alerts/Index">Open alerts</a>
+    </div>
 </div>
+@if (Model.Dashboard is not { } dashboard)
+{
+    <div class="notice" role="alert">Portfolio data is temporarily unavailable. Try again later.</div>
+    return;
+}
+@if (dashboard.Portfolios.Count == 0)
+{
+    <div class="panel empty"><h2>No portfolios yet</h2><p>Create a portfolio to start recording trades.</p><a class="button" asp-page="/Portfolios/Index" asp-route-create="true">New portfolio</a></div>
+    return;
+}
 <div class="metrics investor-metrics">
-    <div class="metric"><small>Portfolio value</small><strong class="portfolio-value">EGP @Model.TotalValue.ToString("N2")</strong><small>Sample holdings · excludes Wallet credits</small></div>
-    <div class="metric"><small>Screened holdings</small><strong>@Model.Holdings.Count / @Model.Holdings.Count</strong><small>Includes all screening statuses</small></div>
-    <div class="metric"><small>Unrealized return</small><strong class="portfolio-value">@(Model.UnrealizedReturn >= 0 ? "+" : "−")EGP @Math.Abs(Model.UnrealizedReturn).ToString("N2")</strong><small>@(Model.UnrealizedPercent >= 0 ? "+" : "−")@Math.Abs(Model.UnrealizedPercent).ToString("N2")% versus sample cost basis</small></div>
-    <div class="metric"><small>Open alerts</small><strong>@Model.OpenAlerts</strong><small>Sample compliance changes</small></div>
+    <div class="metric"><small>Portfolios</small><strong>@dashboard.Portfolios.Count</strong></div>
+    <div class="metric"><small>Open alerts</small><strong><a asp-page="/Alerts/Index">@dashboard.OpenAlerts</a></strong></div>
+    <div class="metric"><small>Holdings</small><strong>@dashboard.Statuses.Sum(status => status.Count)</strong><small>@dashboard.Statuses.Sum(status => status.Unpriced) without a recorded quote</small></div>
+    <div class="metric"><small>Portfolio value</small><strong class="portfolio-value">EGP @Model.TotalValue.ToString("N2")</strong><small>Priced holdings only</small></div>
+    <div class="metric"><small>Unrealized gain or loss</small><strong class="portfolio-value">EGP @((Model.TotalValue - Model.PricedCost).ToString("N2"))</strong><small>Compared with the cost of priced holdings</small></div>
 </div>
-<div class="two-columns section">
-    <section class="panel"><h2>Portfolio performance</h2><p>Illustrative trend shape only; historical portfolio values are not available.</p>
-        <svg class="investor-performance" viewBox="0 0 500 160" role="img" aria-labelledby="performance-title performance-description">
-            <title id="performance-title">Illustrative portfolio trend</title><desc id="performance-description">A fictional trend shape ending at the current sample portfolio snapshot. It is not historical performance.</desc>
-            <line x1="20" y1="135" x2="480" y2="135" stroke="var(--lineStrong)" />
-            <polyline points="@string.Join(" ", Model.IllustrativePerformance.Select((value, index) => $"{20 + index * 92},{130 - (value - 90) * 10}"))" fill="none" stroke="var(--sage)" stroke-width="3" />
-        </svg>
-        <div class="investor-performance-labels"><small>Illustrative</small><small>Sample snapshot</small></div>
-    </section>
-    <section class="panel"><h2>Screening summary</h2><p>@Model.CompliantPercent.ToString("0.0")% of sample portfolio value is compliant. Each status below counts holdings across portfolios.</p>
-        <ul class="investor-screening">@foreach (var status in new[] { "Compliant", "Under review", "Non-compliant" }) { <li><partial name="_Status" model="status" /> <strong>@Model.CountFor(status)</strong></li> }</ul>
-        <p>Review the underlying ratios and activities before a decision.</p><a class="button secondary" asp-page="/Stocks/Details" asp-route-ticker="NDFD">Explore NDFD screening</a>
-    </section>
-</div>
-<section class="section"><div class="page-header"><div><h2>Demo stock list</h2><p>Fictional examples; this is not a saved watchlist. Daily changes are illustrative.</p></div><a class="button secondary" asp-page="/Stocks/Index">Open stock screener</a></div>
-    <div class="table-wrap"><table><thead><tr><th scope="col">Ticker</th><th scope="col">Company</th><th scope="col" class="number">Last price (EGP)</th><th scope="col" class="number">Demo day change</th><th scope="col">Screening</th><th scope="col">Action</th></tr></thead><tbody>
-    @foreach (var stock in Model.DemoStocks) { var change = Mizan.Pages.Stocks.StockPreviewData.DailyChange(stock.Ticker); <tr><td class="stock-ticker">@stock.Ticker</td><td>@stock.Company</td><td class="number">@stock.Price.ToString("N2")</td><td class="number">@(change >= 0 ? "+" : "−")@Math.Abs(change).ToString("0.0")%</td><td><partial name="_Status" model="stock.Status" /></td><td><a asp-page="/Stocks/Details" asp-route-ticker="@stock.Ticker" aria-label="View @stock.Company">View</a></td></tr> }
-    </tbody></table></div>
+<section class="panel section">
+    <h2>Screening summary</h2>
+    @if (Model.CompliantPercent is { } percent)
+    {
+        <p>@percent.ToString("N1")% of priced holdings by value are compliant.</p>
+    }
+    @if (dashboard.Statuses.Count == 0)
+    {
+        <p>No open holdings.</p>
+    }
+    else
+    {
+        <ul class="investor-screening">
+        @foreach (var status in dashboard.Statuses)
+        {
+            <li><partial name="_Status" model="status.Status" /> <strong>@status.Count</strong></li>
+        }
+        </ul>
+    }
 </section>
-<section><h2>Holdings that need attention</h2><div class="table-wrap"><table><thead><tr><th scope="col">Stock</th><th scope="col">Portfolio</th><th scope="col" class="number">Value (EGP)</th><th scope="col">Status</th></tr></thead><tbody>
-@foreach (var holding in Model.Attention)
-{
-    <tr><td><a asp-page="/Stocks/Details" asp-route-ticker="@holding.Ticker">@holding.Ticker</a><small>@holding.Stock.Company</small></td><td><a href="/Portfolios/Details?id=@holding.PortfolioId">@holding.Portfolio</a></td><td class="number">@holding.Value.ToString("N2")</td><td><partial name="_Status" model="holding.Stock.Status" /></td></tr>
-}
-</tbody></table></div></section>
-<section><h2>Recent transactions</h2><p>Illustrative history · No transactions were placed.</p><div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Stock</th><th scope="col">Type</th><th scope="col" class="number">Quantity</th><th scope="col" class="number">Unit price (EGP)</th><th scope="col">Portfolio</th></tr></thead><tbody>
-@foreach (var transaction in Model.Transactions)
-{
-    <tr><td class="date"><time datetime="@transaction.Date.ToString("yyyy-MM-dd")">@transaction.Date.ToString("d MMM yyyy", CultureInfo.InvariantCulture)</time></td><td><a asp-page="/Stocks/Details" asp-route-ticker="@transaction.Ticker">@transaction.Company</a></td><td>@transaction.Type</td><td class="number">@transaction.Quantity</td><td class="number">@transaction.UnitPrice.ToString("N2")</td><td><a href="/Portfolios/Details?id=@transaction.PortfolioId">@transaction.Portfolio</a></td></tr>
-}
-</tbody></table></div></section>
+<section class="section">
+    <h2>Holdings needing attention</h2>
+    @if (dashboard.Attention.Count == 0)
+    {
+        <p>No Under review or Non-compliant holdings.</p>
+    }
+    else
+    {
+        <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Stock</th><th scope="col">Portfolio</th><th scope="col" class="number">Value (EGP)</th><th scope="col">Status</th></tr></thead>
+            <tbody>
+            @foreach (var holding in dashboard.Attention)
+            {
+                <tr>
+                    <td><a asp-page="/Stocks/Details" asp-route-ticker="@holding.Ticker">@holding.Ticker</a></td>
+                    <td><a asp-page="/Portfolios/Details" asp-route-id="@holding.PortfolioId">@holding.Portfolio</a></td>
+                    <td class="number">@(holding.Value?.ToString("N2") ?? "—")</td>
+                    <td><partial name="_Status" model="holding.Status" /></td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>
+<section class="section">
+    <h2>Recent transactions</h2>
+    @if (dashboard.Trades.Count == 0)
+    {
+        <p>No transactions recorded.</p>
+    }
+    else
+    {
+        <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Date and time (UTC)</th><th scope="col">Stock</th><th scope="col">Portfolio</th><th scope="col">Type</th><th scope="col" class="number">Quantity</th><th scope="col" class="number">Unit price (EGP)</th></tr></thead>
+            <tbody>
+            @foreach (var row in dashboard.Trades)
+            {
+                <tr>
+                    <td class="date">@row.Trade.RecordedAt.ToString("d MMM yyyy HH:mm:ss")</td>
+                    <td><a asp-page="/Stocks/Details" asp-route-ticker="@row.Trade.Ticker">@row.Trade.Ticker</a></td>
+                    <td><a asp-page="/Portfolios/Details" asp-route-id="@row.PortfolioId">@row.Portfolio</a></td>
+                    <td>@(row.Trade.Type == "BUY" ? "Buy" : "Sell")</td>
+                    <td class="number">@row.Trade.Quantity.ToString("#,0.####")</td>
+                    <td class="number">@row.Trade.UnitPrice.ToString("#,0.00##")</td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>

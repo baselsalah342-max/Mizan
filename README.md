@@ -1,87 +1,78 @@
 # Mizan
 
-An ASP.NET Core Razor Pages frontend for a university Sharia stock-screening and portfolio project. All eight stocks, statements, holdings, alerts and users are fictional. Mutation, account, screening and report actions are simulated. Most previews reset on navigation or reload; the development Wallet funding outcome lasts for the demo session or until the app restarts.
+An ASP.NET Core .NET 10 Razor Pages project for Sharia stock screening and portfolio management using Microsoft SQL Server. Account registration, authentication, role access and Admin user management write to SQL Server. The stock screener and stock details read listings, quotes and screening results from SQL Server. The setup includes fictional seed data, and staff can record their own inputs. The investor dashboard, portfolios, holdings and Buy/Sell history use SQL Server by signed-in owner. New investors start with an empty portfolio list. Alerts and report history use SQL Server by signed-in owner, and saved reports can be downloaded as HTML. Scholar screening and ruling workflows, Administrator reference data and managerial reporting also use SQL Server. Wallet remains a labeled preview.
 
-## Run
+## Run on Windows
 
-From this repository:
+Use the .NET 10 SDK/runtime, SQL Server LocalDB and `sqlcmd`. From the repository root, choose a new database name, or install the account procedures into your existing Phase 2 database.
 
-```bash
-./scripts/run-demo.sh
+```powershell
+# New database only. Refuses to overwrite an existing database.
+./scripts/setup-localdb.ps1 -Database MizanDevelopment
+
+# Existing database only. Apply the migrations and update the stored procedures.
+sqlcmd -S '(localdb)\MSSQLLocalDB' -E -C -b -d MizanDevelopment -i database/portfolio-requests.sql
+sqlcmd -S '(localdb)\MSSQLLocalDB' -E -C -b -d MizanDevelopment -i database/report-requests.sql
+sqlcmd -S '(localdb)\MSSQLLocalDB' -E -C -b -d MizanDevelopment -i database/alert-retention.sql
+sqlcmd -S '(localdb)\MSSQLLocalDB' -E -C -b -d MizanDevelopment -i database/queries.sql
+sqlcmd -S '(localdb)\MSSQLLocalDB' -E -C -b -d MizanDevelopment -i database/accounts.sql
+sqlcmd -S '(localdb)\MSSQLLocalDB' -E -C -b -d MizanDevelopment -i database/staff-workbench.sql
+
+# LocalDB uses Windows authentication. This is a local development connection.
+$env:ConnectionStrings__Mizan = 'Server=(localdb)\MSSQLLocalDB;Database=MizanDevelopment;Integrated Security=true;Encrypt=true;TrustServerCertificate=true'
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
 ```
 
-Open **http://localhost:5100**. Use the green **Development-only preview** bar to enter Investor, Scholar or Admin. Sign-in and registration validate fields without creating or authenticating an account. Public registration is investor-only and Risk level is optional.
+For a different SQL Server, use that instance's connection settings. Supply connection credentials through secure configuration outside Git.
 
-Requires the .NET 10 SDK and ASP.NET Core 10 runtime. This machine has SDK **10.0.114**, but its global installation lacks the ASP.NET runtime. A local runtime **10.0.16** was installed at `$HOME/.local/share/mizan-dotnet`; the run script selects it automatically. It uses the global runtime on machines where that runtime is present. The project permits the missing optional pruning manifest in this distro's SDK through `AllowMissingPrunePackageData`.
+Create the first Administrator from the terminal. Choose a new email for the first account and enter a password of at least 12 characters at the hidden prompt. The bootstrap refuses subsequent runs once an Administrator with a usable password exists. The old fictional seed accounts have deliberately unusable passwords.
 
-On another machine with a complete .NET installation, the equivalent command is:
-
-```bash
-ASPNETCORE_ENVIRONMENT=Development dotnet run --no-launch-profile --urls http://localhost:5100
+```powershell
+dotnet run --no-launch-profile -- --bootstrap-admin
+dotnet run --no-launch-profile --urls http://localhost:5100
 ```
 
-`MIZAN_URLS=http://localhost:5200 ./scripts/run-demo.sh` changes the listening address. `MIZAN_DOTNET_ROOT` can select another local runtime installation.
+Open http://localhost:5100. Stop an older Mizan instance before rebuilding into its default output directory. Use HTTPS and a restricted SQL account in Production. Grant the production application only the procedure execution permissions needed for its assigned features. Run first-Administrator bootstrap with separate deployment credentials that have permission to execute `AccountBootstrapAdmin`.
 
-## Code to explain in the discussion
+## Account permissions
 
-- **Views and layout:** `Pages/*.cshtml` render their PageModel data. `_Layout` provides role navigation and shared chrome; `_AccountLayout` provides the account layout; `_Status` adds a shape and word to each status. Shared CSS tokens, local Instrument Sans font and JavaScript are under `wwwroot/`.
-- **Requests and validation:** a GET handler loads a fictional record or filters rows. A POST handler binds input, validates fields and allowed identifiers, then returns either field errors or explicitly simulated feedback. Razor forms include antiforgery tokens. For a concrete example, follow `Pages/Portfolios/Details.cshtml.cs` into `_AddTransaction.cshtml`: a Sell cannot exceed the sample holding, invalid input reopens the dialog, and valid input does not modify the fixtures.
-- **Rules and data:** `Demo/` contains shared stock, activity, statement, portfolio and alert fixtures. Portfolio values equal quantity times sample price; both the dashboard and portfolio pages use the same holdings. `ScreeningRule.Passes` applies the inclusive threshold. `Pages/Reports/ReportScope.cs` validates one scope and one matching target. `StatementInput.Validate` checks relationships between the financial figures without depending on HTTP.
-- **Preview boundary:** `DevelopmentPreviewFilter` blocks all workspace GET and POST requests outside Development. The workspace role comes from the preview route, not a signed-in identity. Real authentication/authorization and SQL Server integration remain a separate assignment.
+- Public sign-up creates an **Investor** with optional risk level. Investors access Dashboard, Stocks, Portfolios, Alerts, Reports and Wallet.
+- **Sharia Analysts** access the review queue, screening results, manual screening, activities, financial statements and standards. Administrators provision Analyst accounts.
+- **Administrators** create, edit and suspend accounts through **Admin → Users**. They can provision additional Administrators. Standards and rulings are read-only in the Admin workspace.
+- Sign-in sets an ASP.NET Core authentication cookie using the role stored in SQL Server. Protected pages require that role on both GET and POST. The app checks the database on authenticated requests so a suspension, role change or password change invalidates an existing session. All roles can change their password. Sign-out uses a form POST.
 
-The fixed transaction demonstration date is **9 Dec 2026**. Dates after that day are rejected for transactions. Statement/activity dates are bounded by the request's UTC date. Monetary sample values use EGP. Screening ratios are illustrative fixtures, not calculations against live financial statements or price feeds.
+Manually verify by signing up as an Investor, then attempting to open `/Admin/Users`. Sign in as the first Administrator and create a Sharia Analyst account. Sign in as the Analyst and open the review queue. Suspend the Analyst from a separate Admin session and reload the queue. The Analyst must sign in again, and the suspended account cannot sign in.
 
-## Verify
+## Portfolios and transactions
 
-With the development app running:
+Sign in as an Investor and open **Portfolios** to create a portfolio. Open the portfolio and record a Buy or Sell with the stock, quantity, unit price in EGP and trade time in UTC. The same form can be reached from a stock's details. The dashboard, position values and transaction history refresh from SQL Server after a successful submission.
 
-```bash
-python scripts/smoke.py
-```
+SQL Server records the transaction and updates the holding in one operation. Buys update weighted-average cost, sales preserve the unit cost of the remaining shares, and a full sale closes the position while retaining its history. The accepted trade time is on or after the portfolio opening and its latest recorded trade. SQL rejects overselling, future trades, and buying a stock with a current Non-compliant status. Investors can sell Non-compliant holdings they already own. Retrying the same form and trade data returns the original record without changing the holding again.
 
-This uses only the Python standard library. It checks all page routes, internal navigation, valid and invalid forms, forged identifiers, overselling, statement relationships and read-only Admin standards. The final integrated run passed **165 requests**.
+For manual acceptance, create two Investor accounts. Create a portfolio and record a Buy and partial Sell in the first account. Reload to check the balance and history. In the second account, enter the same portfolio URL and confirm that it is unavailable. Check that the second account's portfolio list and dashboard show only that account's data.
 
-Optional Chromium checks require Node and Playwright; no Node dependency is needed to run the app. The tools used for this run are outside the repository:
+## Alerts and reports
 
-```bash
-NODE_PATH=/tmp/mizan-browser/node_modules node scripts/browser-smoke.cjs
-```
+**Alerts** lists the signed-in Investor's Open, Handled, Dismissed and Archived alerts. The SQL screening and ruling procedures create alerts when a held stock changes compliance status. The Investor can mark an open alert handled or dismiss it. A dismissal records its UTC time. After 30 days, the alert appears in Archived. The app checks at startup, hourly while running, and whenever an investor opens Alerts. Repeating a dismissal preserves the recorded time. The upgrade keeps legacy archived alerts in history and gives previously unarchived dismissals without a known date a full retention period.
 
-The script checks all 21 routes at 1440, 390 and 320 pixels and exercises the transaction modal, report scope, account validation and keyboard ruling controls. Screenshots are written to `/tmp/mizan-screenshots` by default.
+**Reports** offers a Compliance summary or Stock detail report for exactly one owned portfolio, listed stock, or company. Choose Summary only or include evaluated rules and business activities. The saved selection appears in Report history and can be opened or downloaded as a standalone HTML file. Browser printing can produce a PDF. The document displays the saved request time and the data retrieval time because future downloads use current data. Repeating the same valid generation request returns the original saved selection.
 
-Production verification was run with the local runtime on port 5101:
+For manual acceptance, generate a portfolio report and a stock report, verify their contents, download the files and open them locally. Authenticate as another Investor and confirm the saved report URLs return 404. When a SQL screening or ruling changes the status of a held stock, check that only investors with an affected holding see the alert, then mark one handled and dismiss another.
 
-```bash
-ASPNETCORE_ENVIRONMENT=Production "$HOME/.local/share/mizan-dotnet/dotnet" bin/Debug/net10.0/Mizan.dll --urls http://localhost:5101
-# In a second terminal:
-python scripts/smoke.py --base http://localhost:5101 --production
-```
+## Staff workflow
 
-All **44 production requests** passed: public pages remain available, preview entry links are absent, and direct workspace GET/POST requests return 404, including case-varied paths and POSTs with valid antiforgery tokens.
+1. As Admin, create a sector and company, add a listing, and record a price quote. Reference data and the history of quotes are stored in SQL Server.
+2. As a Sharia Analyst, add a financial statement and supply the metrics required by your standard. A correction saves a new version and archives the previous one. Create and publish a standard version with rules, then save a complete company activity breakdown totaling 100% for that active version.
+3. Saving or correcting the most recent statement period automatically screens the company's listings with recorded quotes, supplied metrics, and applicable active standards. Screening prefers each listing's previous active standard when the company has activity records for it, otherwise the newest eligible standard by ID. The save reports missing inputs for skipped listings. Older statements preserve current screening. Analysts can also run manual screening and view stored evaluations and activities. Save a ruling with a justification. SQL updates the effective status for the latest result and alerts holders when that status changes.
+4. As Admin, look at the read-only Standards and rules page and download the managerial CSV from the dashboard. Quote freshness means missing a recorded quote or having one older than seven days.
 
-## Manual acceptance
+## Decisions to revisit
 
-1. Welcome → Sign in / Register: submit empty and invalid fields, mismatched passwords, and valid registration with Risk level blank.
-2. Investor: filter stocks, open a stock, follow Add to portfolio, toggle Buy/Sell, cancel, try overselling and submit a valid preview. Open all portfolio details, alert tabs and report scopes.
-3. Scholar: open a queue result, use keyboard ruling choices, enter a long justification, return to the queue, preview manual screening, inspect statement versions/corrections and open Standards and rules.
-4. Admin: inspect Users and their preview actions, Companies and sectors, and Stocks and prices. Confirm Standards and rules / Recent rulings have no mutation controls.
-5. Desktop and narrow widths: check tab order, focus, wrapped descriptions/justifications, intact dates, table scrolling, and spacing between Limit/Result and Share/Classification. Confirm all simulated feedback is clear.
+- **Market data.** Choose the approved source for real listings, prices and screening inputs. This phase keeps manual entry and the existing labeled seed data. Automatic financial feeds and automatic derivation of market-cap ratios remain deferred.
+- **Wallet funding.** Choose the verified bank-transfer workflow or a specific payment provider. The existing wallet preview stays in place pending this decision.
 
-All 22 approved screen states are covered. Final user acceptance, other browser engines and a full screen-reader audit remain unverified. No real accounts, frontend persistence, financial feeds or report files are implemented. There are no outstanding frontend build or interaction blockers. The separate Phase 1 SQL Server submission is complete; the GUI continues to use its existing fixtures.
+## Database and verification
 
-See [screen coverage, task outcomes and commit hashes](docs/frontend-handoff.md), [the task plan](docs/frontend-tasks.md), and [design conflict decisions](docs/design-decisions.md). The approved source is `.design/UI_UX.pdf`; it remains local and ignored. No remote was added and nothing was pushed.
+Fresh setup runs `schema.sql`, `portfolio-requests.sql`, `report-requests.sql`, `alert-retention.sql`, `seed.sql`, `queries.sql`, `verify.sql`, `database/tests/reads.sql`, `accounts.sql` and `staff-workbench.sql`. The original Phase 1 schema uses 21 tables and 36 stored procedures. The separate account script installs the Phase 2 account procedures. If packaging a backup for the course, create it after applying the current scripts and test restoring it on the target SQL Server version.
 
-## Phase 1 SQL Server submission
-
-The four reproducibility files are `database/schema.sql`, `database/seed.sql`, `database/queries.sql` and `database/verify.sql`. The tested local backup is `submission/Mizan.bak` (ignored by Git). All 21 modeled tables contain fictional data; every agreed major table has at least 40 rows. The restored copy passed count, business-rule, integrity and screen-query checks.
-
-The existing Docker container runs SQL Server 2025; the backup requires SQL Server 2025 or newer. See the [backend handoff](docs/backend-handoff.md) for exact counts, screen/procedure mapping, setup and restore commands, test results, recorded design differences and commit hashes.
-
-```bash
-# Validate the existing pristine local database:
-./scripts/sql.sh Mizan database/verify.sql
-# Repeat all write suites on fresh databases (choose an unused prefix):
-./scripts/test-database.sh MizanRepeat
-```
-
-The SQL submission and demo run independently. Connecting Razor Pages to SQL Server and implementing real authentication remain separate tasks.
+The [frontend handoff](docs/frontend-handoff.md) and [database handoff](docs/backend-handoff.md) document the original Phase 1 demo and verification. The older `scripts/smoke.py` and `scripts/browser-smoke.cjs` were written for that unauthenticated preview. For current Investor, Analyst and Admin workflow verification, build the app and run `python scripts/auth-smoke.py` against a freshly seeded LocalDB database named `MizanAuthVerification` (an optional suffix is allowed). Set the connection string to that database first. The test creates its own Administrator and other disposable accounts. Use `--production` to test HTTPS locally with an ASP.NET development certificate and `--localdb-alerts` to exercise the SQL alert producer in that disposable LocalDB database. See [design decisions](docs/design-decisions.md) for the screen history and [backend handoff](docs/backend-handoff.md) for the stock and other data contracts.

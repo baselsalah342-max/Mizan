@@ -1,27 +1,37 @@
 @model Mizan.Pages.Portfolios.DetailsModel
-<dialog id="add-transaction" data-open="@(Model.ShowAdd ? "true" : "false")" aria-labelledby="transaction-title" aria-describedby="transaction-demo">
-    <h2 id="transaction-title">Add transaction</h2>
-    <p id="transaction-demo">Demo preview only. No transaction will be saved.</p>
-    <form method="post" asp-page="Details" asp-route-id="@Model.Portfolio.Id">
+@{
+    var portfolio = Model.Portfolio!;
+}
+<dialog id="add-transaction" data-open="true" aria-labelledby="transaction-title">
+    <h2 id="transaction-title">Record a transaction</h2>
+    <p>Enter the details of a trade you made. Non-compliant stocks can only be sold.</p>
+    <form method="post" asp-page="Details" asp-route-id="@portfolio.Id">
+        <input asp-for="Input.RequestId" type="hidden" />
         <div asp-validation-summary="All" role="alert"></div>
         <div class="field">
-            <label asp-for="Input.Ticker">Stock</label>
-            <select asp-for="Input.Ticker" required aria-describedby="stock-note">
+            <label asp-for="Input.StockId">Stock</label>
+            <select asp-for="Input.StockId" required>
                 <option value="">Choose a stock</option>
-                @foreach (var stock in SampleData.Stocks)
+                @foreach (var stock in portfolio.Stocks)
                 {
-                    <option value="@stock.Ticker">@stock.Company (@stock.Ticker) · @stock.Status · EGP @stock.Price.ToString("N2")</option>
+                    <option value="@stock.Id">@stock.Ticker · @stock.Status @(stock.LatestPrice is { } price ? $"· EGP {price:#,0.00##}" : "")</option>
                 }
             </select>
-            <small id="stock-note">Fictional quotes and screening states as of 9 Dec 2026.</small>
-            <span asp-validation-for="Input.Ticker"></span>
         </div>
-        <fieldset><legend>Type</legend><div class="radio-group"><label><input asp-for="Input.Type" type="radio" id="transaction-buy" value="Buy" required /> Buy</label><label><input asp-for="Input.Type" type="radio" id="transaction-sell" value="Sell" required /> Sell</label></div><span asp-validation-for="Input.Type"></span></fieldset>
+        <fieldset><legend>Type</legend><div class="radio-group">
+            <label><input asp-for="Input.Type" type="radio" id="transaction-buy" value="BUY" required /> Buy</label>
+            <label><input asp-for="Input.Type" type="radio" id="transaction-sell" value="SELL" required /> Sell</label>
+        </div></fieldset>
         <div class="two-columns">
-            <div class="field"><label asp-for="Input.Quantity">Quantity</label><input asp-for="Input.Quantity" type="number" min="0.000001" max="1000000000" step="any" required /><span asp-validation-for="Input.Quantity"></span></div>
-            <div class="field"><label asp-for="Input.UnitPrice">Unit price (EGP)</label><input asp-for="Input.UnitPrice" type="number" min="0.01" max="1000000000" step="0.01" required /><small>Enter the trade price; sample quotes appear above.</small><span asp-validation-for="Input.UnitPrice"></span></div>
+            <div class="field"><label asp-for="Input.Quantity">Quantity</label><input asp-for="Input.Quantity" type="number" min="0.0001" max="1000000000" step="0.0001" required /></div>
+            <div class="field"><label asp-for="Input.UnitPrice">Unit price (EGP)</label><input asp-for="Input.UnitPrice" type="number" min="0.01" max="1000000000" step="0.0001" required /></div>
         </div>
-        <div class="field"><label asp-for="Input.Date">Date</label><input asp-for="Input.Date" type="date" min="@Model.Portfolio.Created.ToString("yyyy-MM-dd")" max="@Model.MaximumDate" required /><small>Demo date: 9 Dec 2026. Future dates are unavailable.</small><span asp-validation-for="Input.Date"></span></div>
-        <div class="actions"><button type="button" class="secondary" data-close-dialog>Cancel</button><button type="submit">Preview transaction</button></div>
+        <div class="field">
+            <label asp-for="Input.TradedAt">Trade time (UTC)</label>
+            <input asp-for="Input.TradedAt" asp-format="{0:yyyy-MM-ddTHH:mm:ss}" type="datetime-local"
+                   min="@portfolio.EarliestTradeTime.ToString("yyyy-MM-ddTHH:mm:ss")" step="1" required />
+            <small>Use a time on or after the portfolio opening and its latest trade.</small>
+        </div>
+        <div class="actions"><a class="button secondary" asp-page="Details" asp-route-id="@portfolio.Id">Cancel</a><button type="submit">Record transaction</button></div>
     </form>
 </dialog>

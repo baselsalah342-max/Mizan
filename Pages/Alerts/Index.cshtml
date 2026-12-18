@@ -1,9 +1,68 @@
 @page
 @model Mizan.Pages.Alerts.IndexModel
 @{ ViewData["Title"] = "Alerts"; }
-<div class="page-header"><div><h1>Alerts</h1><p>Changes in compliance status for stocks you hold.</p></div></div>
-@if(Model.Feedback is not null){<div class="notice" role="status">@Model.Feedback</div>}
-<nav class="tabs" aria-label="Alert states">@foreach(var state in new[]{"Open","Handled","Dismissed"}){<a asp-page="Index" asp-route-state="@state" aria-current="@(Model.State == state ? "page" : null)">@state @AlertFixtures.All.Count(a => a.State == state)</a>}</nav>
-<div class="table-wrap"><table><thead><tr><th>Stock</th><th>Portfolio</th><th>Change</th><th>Raised</th><th>Actions</th></tr></thead><tbody>
-@foreach(var alert in Model.Rows){var stock = SampleData.Stocks.Single(s => s.Ticker == alert.Ticker);<tr><td><a asp-page="/Stocks/Details" asp-route-ticker="@stock.Ticker">@stock.Ticker</a><small>@stock.Company</small></td><td><a asp-page="/Portfolios/Details" asp-route-id="@alert.PortfolioId">@alert.Portfolio</a></td><td><partial name="_Status" model="alert.Before"/> <span class="muted">to</span> <partial name="_Status" model="alert.After"/></td><td class="date">@alert.Raised</td><td>@if(alert.State == "Open"){<form method="post" class="actions"><input type="hidden" name="id" value="@alert.Id"/><button class="secondary" name="action" value="Handled">Mark handled</button><button class="secondary" name="action" value="Dismissed">Dismiss</button></form>}else{<span class="muted">@alert.State</span>}</td></tr>}
-</tbody></table></div><p>Sample alert history. A handled alert would stay in your history. Dismissed alerts would be archived after 30 days in the full application.</p>
+
+<div class="page-header"><div><h1>Alerts</h1><p>Compliance status changes for stocks in your portfolios.</p></div></div>
+@if (Model.Feedback is not null)
+{
+    <div class="feedback" role="status">@Model.Feedback</div>
+}
+@if (Model.Alerts is not { } alerts)
+{
+    <div class="notice" role="alert">Alerts are temporarily unavailable. Try again later.</div>
+    return;
+}
+<nav class="tabs" aria-label="Alert states">
+@foreach (var tab in Mizan.Pages.Alerts.IndexModel.Tabs)
+{
+    <a asp-page="Index" asp-route-state="@tab.Key" aria-current="@(Model.State == tab.Key ? "page" : null)">
+        @tab.Name @alerts.Counts.GetValueOrDefault(tab.Key)
+    </a>
+}
+</nav>
+@if (alerts.Rows.Count == 0)
+{
+    <div class="panel empty"><h2>No @Model.State alerts</h2></div>
+}
+else
+{
+    <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Stock</th><th scope="col">Portfolio</th><th scope="col">Change</th><th scope="col">Raised (UTC)</th><th scope="col">Actions</th></tr></thead>
+        <tbody>
+        @foreach (var alert in alerts.Rows)
+        {
+            <tr>
+                <td><a asp-page="/Stocks/Details" asp-route-ticker="@alert.Ticker">@alert.Ticker</a><small>@alert.Company</small></td>
+                <td><a asp-page="/Portfolios/Details" asp-route-id="@alert.PortfolioId">@alert.Portfolio</a></td>
+                <td><partial name="_Status" model="alert.Before" /> <span class="muted">to</span> <partial name="_Status" model="alert.After" /></td>
+                <td class="date">@alert.RaisedAt.ToString("d MMM yyyy HH:mm")</td>
+                <td>
+                @if (Model.State == "open")
+                {
+                    <form method="post" asp-page="Index" class="actions">
+                        <input type="hidden" name="id" value="@alert.Id" />
+                        <button type="submit" class="secondary" name="action" value="handled">Mark handled</button>
+                        <button type="submit" class="secondary" name="action" value="dismissed">Dismiss</button>
+                    </form>
+                }
+                else if (alert.HandledAt is { } handled)
+                {
+                    <span>Handled</span><small>@handled.ToString("d MMM yyyy HH:mm") UTC</small>
+                }
+                else
+                {
+                    @if (alert.ArchivedAt is { } archived)
+                    {
+                        <span>Archived</span><small>@archived.ToString("d MMM yyyy HH:mm") UTC</small>
+                    }
+                    else if (alert.DismissedAt is { } dismissed)
+                    {
+                        <span>Dismissed</span><small>Archives @dismissed.AddDays(30).ToString("d MMM yyyy HH:mm") UTC</small>
+                    }
+                }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+}

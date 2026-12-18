@@ -1,89 +1,82 @@
 using System.ComponentModel.DataAnnotations;
+using System.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Mizan.Demo;
+using Mizan.Data;
+using static Mizan.Data.StaffStore;
 
 namespace Mizan.Pages.Analyst.Statements;
 
-public class AddModel : PageModel
+public class AddModel(StaffStore store, ILogger<AddModel> logger) : StaffPageModel(store, logger)
 {
-    [BindProperty] public StatementInput? Input { get; set; }
-    public string? Feedback { get; private set; }
-    public IEnumerable<DemoStatement> CorrectionChoices => StatementFixtures.Rows.Where(row => row.IsCurrent);
+    [BindProperty] public StatementInput Input { get; set; } = new();
+    public IReadOnlyList<StaffRow> Companies { get; private set; } = [];
 
-    public void OnGet(string? corrects)
+    public async Task<IActionResult> OnGetAsync(int? corrects, int? companyId)
     {
-        Input = new();
-        if (string.IsNullOrEmpty(corrects)) return;
-        var statement = StatementFixtures.Find(corrects);
-        if (statement is null || !statement.IsCurrent)
+        Input.CompanyId = companyId;
+        var action = await LoadAsync(async () =>
         {
-            ModelState.AddModelError("Input.CorrectsId", "Only a listed current statement can be corrected.");
-            return;
-        }
-        Input = new StatementInput
-        {
-            Company = statement.Ticker,
-            PeriodEnd = statement.PeriodEnd,
-            CorrectsId = statement.Id,
-            Debt = statement.Figures.Debt,
-            Deposits = statement.Figures.Deposits,
-            Revenue = statement.Figures.Revenue,
-            NonCompliantIncome = statement.Figures.NonCompliantIncome,
-            Assets = statement.Figures.Assets,
-            LiquidAssets = statement.Figures.LiquidAssets
-        };
+            await LoadCompaniesAsync();
+            if (!corrects.HasValue) return;
+
+            var result = await ReadAsync("StaffStatements", Id("@StatementId", corrects));
+            var statement = result[0].SingleOrDefault();
+            if (statement is null || statement.Date("archived_at") is not null) return;
+            var figures = result[1].ToDictionary(row => row.Text("name"), row => row.Number("measured_value"));
+            Input = new()
+            {
+                CompanyId = statement.Id("company_id"), PeriodEnd = statement.Date("period_end"), CorrectedFrom = corrects,
+                TotalAssets = figures.GetValueOrDefault("Total assets"), TotalDebt = figures.GetValueOrDefault("Total debt"),
+                CashDeposits = figures.GetValueOrDefault("Cash and interest deposits"), LiquidAssets = figures.GetValueOrDefault("Liquid assets"),
+                TotalRevenue = figures.GetValueOrDefault("Total revenue"), NonCompliantIncome = figures.GetValueOrDefault("Non-compliant income"),
+                DebtRatio = figures.GetValueOrDefault("Debt ratio"), DepositRatio = figures.GetValueOrDefault("Deposit ratio"),
+                IncomeRatio = figures.GetValueOrDefault("Income ratio"), LiquidityRatio = figures.GetValueOrDefault("Liquidity ratio")
+            };
+        });
+        return corrects.HasValue && Input.CorrectedFrom is null && !Unavailable && action is PageResult ? NotFound() : action;
     }
 
-    public void OnPost()
+    public Task<IActionResult> OnPostAsync()
     {
-        Input ??= new();
-        if (!SampleData.Stocks.Any(stock => stock.Ticker == Input.Company))
-            ModelState.AddModelError("Input.Company", "Select a listed company.");
-        if (Input.PeriodEnd is { } date && (date.Year < 2000 || date > DateOnly.FromDateTime(DateTime.UtcNow)))
-            ModelState.AddModelError("Input.PeriodEnd", "Use a period end from 1 Jan 2000 through today.");
-        var correction = StatementFixtures.Find(Input.CorrectsId);
-        if (!string.IsNullOrEmpty(Input.CorrectsId))
+        var statementId = Output("@StatementId");
+        var screenedCount = Output("@ScreenedCount");
+        var skippedCount = Output("@SkippedCount");
+        var note = new SqlParameter("@ScreeningNote", SqlDbType.NVarChar, 400) { Direction = ParameterDirection.Output };
+        return SaveAsync("ScholarAddStatement", LoadCompaniesAsync, () =>
         {
-            if (correction is null || !correction.IsCurrent || correction.Ticker != Input.Company || correction.PeriodEnd != Input.PeriodEnd)
-                ModelState.AddModelError("Input.CorrectsId", "Choose a current version for the same company and period end.");
-        }
-        else if (StatementFixtures.Rows.Any(row => row.Ticker == Input.Company && row.PeriodEnd == Input.PeriodEnd))
-            ModelState.AddModelError("Input.CorrectsId", "This company and period already have a statement. Select its current version to correct.");
-        if (!ModelState.IsValid) return;
-        var company = SampleData.Stocks.First(stock => stock.Ticker == Input.Company).Company;
-        var version = correction is null ? 1 : correction.Version + 1;
-        Feedback = $"Simulation only: {company} · {Input.PeriodEnd:d MMM yyyy} · Version {version} validated"
-            + (correction is null ? "." : $", correcting Version {correction.Version}.")
-            + " No statement was saved, no version was archived, and no screening was run.";
+            var screened = (int)screenedCount.Value;
+            var skipped = (int)skippedCount.Value;
+            Feedback = screened + skipped == 0
+                ? "Financial statement saved. This company has no listings to screen."
+                : $"Financial statement saved. Automatically screened {screened} of {screened + skipped} listings.";
+            if (note.Value is string detail) Feedback += " " + detail;
+            return RedirectToPage("Index", new { companyId = Input.CompanyId, statementId = (int)statementId.Value });
+        }, Id("@CompanyId", Input.CompanyId), Date("@PeriodEnd", Input.PeriodEnd), Id("@CorrectedFrom", Input.CorrectedFrom),
+            Number("@TotalAssets", Input.TotalAssets), Number("@TotalDebt", Input.TotalDebt), Number("@CashDeposits", Input.CashDeposits),
+            Number("@LiquidAssets", Input.LiquidAssets), Number("@TotalRevenue", Input.TotalRevenue),
+            Number("@NonCompliantIncome", Input.NonCompliantIncome), Number("@DebtRatio", Input.DebtRatio),
+            Number("@DepositRatio", Input.DepositRatio), Number("@IncomeRatio", Input.IncomeRatio),
+            Number("@LiquidityRatio", Input.LiquidityRatio), statementId, screenedCount, skippedCount, note);
     }
 
-    public class StatementInput : IValidatableObject
-    {
-        [Required] public string? Company { get; set; }
-        [Required, DataType(DataType.Date)] public DateOnly? PeriodEnd { get; set; }
-        public string? CorrectsId { get; set; }
-        [Required, Range(typeof(decimal), "0", "1000000000000000", ErrorMessage = "Enter debt from 0 to 1,000,000,000,000,000 EGP.")]
-        public decimal? Debt { get; set; }
-        [Required, Range(typeof(decimal), "0", "1000000000000000", ErrorMessage = "Enter deposits from 0 to 1,000,000,000,000,000 EGP.")]
-        public decimal? Deposits { get; set; }
-        [Required, Range(typeof(decimal), "0", "1000000000000000", ErrorMessage = "Enter revenue from 0 to 1,000,000,000,000,000 EGP.")]
-        public decimal? Revenue { get; set; }
-        [Required, Range(typeof(decimal), "0", "1000000000000000", ErrorMessage = "Enter income from 0 to 1,000,000,000,000,000 EGP.")]
-        public decimal? NonCompliantIncome { get; set; }
-        [Required, Range(typeof(decimal), "0", "1000000000000000", ErrorMessage = "Enter assets from 0 to 1,000,000,000,000,000 EGP.")]
-        public decimal? Assets { get; set; }
-        [Required, Range(typeof(decimal), "0", "1000000000000000", ErrorMessage = "Enter liquid assets from 0 to 1,000,000,000,000,000 EGP.")]
-        public decimal? LiquidAssets { get; set; }
+    private async Task LoadCompaniesAsync() => Companies = (await ReadAsync("StaffWorkbench"))[0];
 
-        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
-        {
-            if (NonCompliantIncome > Revenue)
-                yield return new("Non-compliant income cannot exceed total revenue.", [nameof(NonCompliantIncome)]);
-            if (LiquidAssets > Assets)
-                yield return new("Liquid assets cannot exceed total assets.", [nameof(LiquidAssets)]);
-            if (Deposits > Assets)
-                yield return new("Interest-bearing deposits cannot exceed total assets.", [nameof(Deposits)]);
-        }
+    public class StatementInput
+    {
+        public int? CorrectedFrom { get; set; }
+        [Required] public int? CompanyId { get; set; }
+        [Required, DataType(DataType.Date)] public DateTime? PeriodEnd { get; set; }
+        [Required, Range(typeof(decimal), "0", "999999999999999.9999")] public decimal? TotalAssets { get; set; }
+        [Required, Range(typeof(decimal), "0", "999999999999999.9999")] public decimal? TotalDebt { get; set; }
+        [Required, Range(typeof(decimal), "0", "999999999999999.9999")] public decimal? CashDeposits { get; set; }
+        [Required, Range(typeof(decimal), "0", "999999999999999.9999")] public decimal? LiquidAssets { get; set; }
+        [Required, Range(typeof(decimal), "0", "999999999999999.9999")] public decimal? TotalRevenue { get; set; }
+        [Required, Range(typeof(decimal), "0", "999999999999999.9999")] public decimal? NonCompliantIncome { get; set; }
+        [Range(0, 100)] public decimal? DebtRatio { get; set; }
+        [Range(0, 100)] public decimal? DepositRatio { get; set; }
+        [Range(0, 100)] public decimal? IncomeRatio { get; set; }
+        [Range(0, 100)] public decimal? LiquidityRatio { get; set; }
     }
 }

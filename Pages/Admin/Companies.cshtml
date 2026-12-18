@@ -1,34 +1,45 @@
 @page
 @model Mizan.Pages.Admin.CompaniesModel
 @{ ViewData["Title"] = "Companies and sectors"; }
-<div class="page-header"><div><h1>Companies and sectors</h1><p>Keep the reference data clean. Preview how merging keeps history and points old records to the destination.</p></div><a class="button" asp-page="Companies" asp-route-form="add">Add company</a></div>
-@if(Model.Feedback is not null) { <div class="feedback" role="status">@Model.Feedback</div> }
-<div asp-validation-summary="All" role="alert"></div>
-@if(Model.Form == "add")
+<div class="page-header"><div><h1>Companies and sectors</h1><p>Manage company and sector reference data.</p></div>
+<div class="actions"><a class="button" asp-route-form="add">Add company</a><a class="button secondary" asp-route-form="sector">Add sector</a><a class="button secondary" asp-route-form="merge">Merge sectors</a></div></div>
+<partial name="_StaffFeedback" model="Model" />
+@if (Model.Unavailable) { return; }
+@if (Model.Form == "add")
 {
-<section class="panel section"><h2>Add company preview</h2><p>No company will be saved.</p><form method="post" asp-page-handler="Add">
-<div class="field"><label asp-for="Company.Name">Company name</label><input asp-for="Company.Name" maxlength="100" /><span asp-validation-for="Company.Name"></span></div>
-<div class="field"><label asp-for="Company.Sector">Sector</label><select asp-for="Company.Sector"><option value="">Choose sector</option>@foreach(var sector in CompaniesFixtures.Sectors.Where(x => x.State == "Active")) { <option>@sector.Name</option> }</select><span asp-validation-for="Company.Sector"></span></div>
-<div class="actions"><button type="submit">Preview company</button><a asp-page="Companies">Cancel</a></div></form></section>
+    <section class="panel section"><h2>Add company</h2><form method="post" asp-page-handler="Add">
+        <div class="field"><label asp-for="Company.Name">Company name</label><input asp-for="Company.Name" maxlength="150" required /></div>
+        <div class="field"><label asp-for="Company.Sector">Sector</label><select asp-for="Company.Sector" required><option value="">Choose sector</option>
+            @foreach (var sector in Model.Sectors.Where(row => row.Flag("active"))) { <option value="@sector.Id("sector_id")">@sector.Text("name")</option> }
+        </select></div>
+        <button type="submit">Add company</button>
+    </form></section>
 }
-@if(Model.Form == "merge")
+@if (Model.Form == "sector")
 {
-<section class="panel section"><h2>Merge sectors preview</h2><p>Companies move to the destination in this response only. The source remains visible as merged.</p><form method="post" asp-page-handler="Merge">
-<div class="field"><label asp-for="Merge.Source">Source sector</label><select asp-for="Merge.Source"><option value="">Choose source</option>@foreach(var sector in CompaniesFixtures.Sectors.Where(x => x.State == "Active")) { <option>@sector.Name</option> }</select><span asp-validation-for="Merge.Source"></span></div>
-<div class="field"><label asp-for="Merge.Target">Destination sector</label><select asp-for="Merge.Target"><option value="">Choose destination</option>@foreach(var sector in CompaniesFixtures.Sectors.Where(x => x.State == "Active")) { <option>@sector.Name</option> }</select><span asp-validation-for="Merge.Target"></span></div>
-<div class="actions"><button type="submit">Preview merge</button><a asp-page="Companies">Cancel</a></div></form></section>
+    <section class="panel section"><h2>Add sector</h2><form method="post" asp-page-handler="Sector">
+        <div class="field"><label for="sector-name">Name</label><input id="sector-name" name="name" maxlength="100" required /></div>
+        <button type="submit">Add sector</button>
+    </form></section>
+}
+@if (Model.Form == "merge")
+{
+    <section class="panel section"><h2>Merge sectors</h2><p>Company records move to the destination. The source remains in the sector history.</p>
+    <form method="post" asp-page-handler="Merge">
+        <div class="field"><label asp-for="Merge.Source">Source sector</label><select asp-for="Merge.Source" required><option value="">Choose source</option>
+            @foreach (var sector in Model.Sectors.Where(row => row.Flag("active"))) { <option value="@sector.Id("sector_id")">@sector.Text("name")</option> }
+        </select></div>
+        <div class="field"><label asp-for="Merge.Target">Destination sector</label><select asp-for="Merge.Target" required><option value="">Choose destination</option>
+            @foreach (var sector in Model.Sectors.Where(row => row.Flag("active"))) { <option value="@sector.Id("sector_id")">@sector.Text("name")</option> }
+        </select></div>
+        <button type="submit">Merge sectors</button>
+    </form></section>
 }
 <div class="grid section admin-reference-grid">
-<section><h2>Companies</h2><div class="table-wrap"><table><thead><tr><th scope="col">Company</th><th scope="col">Sector</th><th scope="col" class="number">Stocks</th><th scope="col">State</th></tr></thead><tbody>
-@foreach(var company in Model.Companies)
-{
-<tr><td>@company.Name</td><td>@company.Sector</td><td class="number">@company.Stocks</td><td>@if(company.State == "Active") { <partial name="_Status" model="company.State" /> } else { <span class="muted">@company.State</span> }</td></tr>
-}
-</tbody></table></div></section>
-<section><h2>Sectors</h2><div class="table-wrap"><table><thead><tr><th scope="col">Sector</th><th scope="col" class="number">Companies</th><th scope="col">State</th></tr></thead><tbody>
-@foreach(var sector in Model.Sectors)
-{
-<tr><td>@sector.Name</td><td class="number">@sector.Companies</td><td>@if(sector.State == "Active") { <partial name="_Status" model="sector.State" /> } else { <span class="muted">@sector.State</span> }</td></tr>
-}
-</tbody></table></div><a class="button secondary" asp-page="Companies" asp-route-form="merge">Merge sectors</a></section>
-</div><p>Counts reflect these fictional fixtures only. Preview actions reset on navigation or reload.</p>
+    <section><h2>Companies</h2><div class="table-wrap"><table><thead><tr><th>Company</th><th>Sector</th><th class="number">Listings</th><th>State</th></tr></thead><tbody>
+        @foreach (var row in Model.Companies) { <tr><td>@row.Text("name")</td><td>@row.Text("sector")</td><td class="number">@row.Id("listings")</td><td>@(row.Flag("active") ? "Active" : "Inactive")</td></tr> }
+    </tbody></table></div></section>
+    <section><h2>Sectors</h2><div class="table-wrap"><table><thead><tr><th>Sector</th><th class="number">Companies</th><th>State</th></tr></thead><tbody>
+        @foreach (var row in Model.Sectors) { <tr><td>@row.Text("name")</td><td class="number">@row.Id("companies")</td><td>@(row.Flag("active") ? "Active" : $"Merged into {row.Text("merged_into_sector")}")</td></tr> }
+    </tbody></table></div></section>
+</div>

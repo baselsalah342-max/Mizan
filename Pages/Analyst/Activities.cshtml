@@ -1,51 +1,55 @@
 @page
 @model Mizan.Pages.Analyst.ActivitiesModel
-@{
-    ViewData["Title"] = "Company activities";
-}
-<div class="page-header">
-    <div><h1>Company activities</h1><p>Classify how each company earns its revenue under the active standard.</p></div>
-    <a class="button" asp-page="Activities" asp-route-ShowAdd="true" asp-fragment="add-activity">Add activity</a>
-</div>
-<div asp-validation-summary="All" role="alert"></div>
-@if (Model.Feedback is not null)
-{
-    <div class="feedback" role="status">@Model.Feedback</div>
-}
+@using Mizan.Pages.Analyst
+@{ ViewData["Title"] = "Company activities"; }
+<h1>Company activities</h1>
+<partial name="_StaffFeedback" model="Model" />
+@if (Model.Unavailable) { return; }
 <form method="get" class="filters">
-    <div class="field"><label asp-for="Company">Company</label><select asp-for="Company"><option value="">All companies</option>@foreach (var company in ActivitiesFixtures.Companies) { <option value="@company.Ticker">@company.Name</option> }</select></div>
-    <div class="field"><label asp-for="Standard">Standard</label><select asp-for="Standard"><option>@ActivitiesFixtures.Standard</option></select></div>
-    <div class="field"><label asp-for="Classification">Classification</label><select asp-for="Classification"><option value="">Any</option>@foreach (var classification in ActivitiesFixtures.Classifications) { <option>@classification</option> }</select></div>
-    <button type="submit">Apply filters</button><a asp-page="Activities">Reset</a>
+    <div class="field"><label asp-for="CompanyId">Company</label><select asp-for="CompanyId"><option value="">All companies</option>
+        @foreach (var company in Model.Companies) { <option value="@company.Id("company_id")">@company.Text("name")</option> }
+    </select></div>
+    <div class="field"><label asp-for="StandardId">Standard</label><select asp-for="StandardId"><option value="">All standards</option>
+        @foreach (var standard in Model.Standards) { <option value="@standard.Id("standard_id")">@standard.Text("name") v@standard.Text("version")</option> }
+    </select></div><button type="submit">Load activities</button>
 </form>
-<div class="table-wrap">
-    <table><caption class="muted">Fictional company activities · @ActivitiesFixtures.Standard</caption>
-        <thead><tr><th scope="col">Company</th><th scope="col">Activity</th><th scope="col" class="number">Revenue share</th><th scope="col">Classification</th><th scope="col" class="number">Version</th><th scope="col" class="date">Valid from</th></tr></thead>
-        <tbody>@foreach (var row in Model.Rows)
-        {
-            <tr><td>@ActivitiesFixtures.CompanyName(row.Ticker)</td><td>@row.Description</td><td class="number">@row.Share.ToString("0.##")%</td><td><partial name="_Status" model="row.Classification" /></td><td class="number">@row.Version</td><td class="date">@row.ValidFrom.ToString("d MMM yyyy")</td></tr>
-        }
-        @if (Model.Rows.Count == 0) { <tr><td colspan="6" class="empty">No sample activities match these filters.</td></tr> }
-        </tbody>
-    </table>
-</div>
-<p>Showing all @Model.Rows.Count matching fictional activities. Changing a classification would create a new version; earlier results retain their original version.</p>
-@if (Model.ShowAdd)
+@if (Model.CanEdit)
 {
-    <section id="add-activity" class="panel section" aria-labelledby="activity-heading">
-        <h2 id="activity-heading">Add activity · preview</h2>
-        <p>Try an activity classification. Submission validates the form without saving data.</p>
+    <section class="panel section"><h2>Save a new activity snapshot</h2>
+        <p>Enter the complete breakdown. Shares must add to 100%. Empty rows are ignored.</p>
         <form method="post">
-            <div class="three-columns">
-                <div class="field"><label asp-for="Input.Company">Company</label><select asp-for="Input.Company"><option value="">Select company</option>@foreach (var company in ActivitiesFixtures.Companies) { <option value="@company.Ticker">@company.Name</option> }</select><span asp-validation-for="Input.Company"></span></div>
-                <div class="field"><label asp-for="Input.Share">Revenue share (%)</label><input asp-for="Input.Share" type="number" min="0" max="100" step="0.01" /><span asp-validation-for="Input.Share"></span></div>
-                <div class="field"><label asp-for="Input.Classification">Classification</label><select asp-for="Input.Classification"><option value="">Select classification</option>@foreach (var classification in ActivitiesFixtures.Classifications) { <option>@classification</option> }</select><span asp-validation-for="Input.Classification"></span></div>
+            <input asp-for="CompanyId" type="hidden" /><input asp-for="StandardId" type="hidden" /><input asp-for="ExpectedVersion" type="hidden" />
+            <div class="field"><label asp-for="ValidFrom">Effective date (UTC)</label><input asp-for="ValidFrom" asp-format="{0:yyyy-MM-dd}" type="date" required /></div>
+            <div id="activity-rows">
+                @for (var i = 0; i < Model.Rows.Count; i++)
+                {
+                    <fieldset class="section"><legend>Activity @(i + 1)</legend><div class="two-columns">
+                        <div class="field"><label asp-for="Rows[i].Name">Name</label><input asp-for="Rows[i].Name" maxlength="150" /></div>
+                        <div class="field"><label asp-for="Rows[i].Description">Description</label><input asp-for="Rows[i].Description" maxlength="1000" /></div>
+                        <div class="field"><label asp-for="Rows[i].Share">Revenue share (%)</label><input asp-for="Rows[i].Share" type="number" min="0" max="100" step="0.0001" /></div>
+                        <div class="field"><label asp-for="Rows[i].Classification">Classification</label><select asp-for="Rows[i].Classification"><option value="">Choose</option>@foreach (var option in ActivitiesModel.Classifications) { <option>@option</option> }</select></div>
+                    </div></fieldset>
+                }
             </div>
-            <div class="two-columns">
-                <div class="field"><label asp-for="Input.Description">Activity description</label><textarea asp-for="Input.Description" maxlength="180"></textarea><span asp-validation-for="Input.Description"></span></div>
-                <div class="field"><label asp-for="Input.ValidFrom">Valid from</label><input asp-for="Input.ValidFrom" type="date" min="2000-01-01" max="@DateTime.UtcNow.ToString("yyyy-MM-dd")" /><span asp-validation-for="Input.ValidFrom"></span></div>
-            </div>
-            <div class="actions"><button type="submit">Preview activity</button><a class="button secondary" asp-page="Activities">Cancel</a></div>
+            <div class="actions"><button type="button" class="secondary" id="append-activity">Add activity row</button><button type="submit">Save snapshot</button></div>
         </form>
     </section>
+    <template id="activity-template">
+        <fieldset class="section"><legend>New activity</legend><div class="two-columns">
+            <label class="field">Name<input name="Rows[INDEX].Name" maxlength="150" /></label>
+            <label class="field">Description<input name="Rows[INDEX].Description" maxlength="1000" /></label>
+            <label class="field">Revenue share (%)<input name="Rows[INDEX].Share" type="number" min="0" max="100" step="0.0001" /></label>
+            <label class="field">Classification<select name="Rows[INDEX].Classification"><option value="">Choose</option>@foreach (var option in ActivitiesModel.Classifications) { <option>@option</option> }</select></label>
+        </div></fieldset>
+    </template>
 }
+<section class="section"><h2>Activity history</h2>
+@if (Model.History.Count == 0) { <p>Choose a company or standard to view its activity records.</p> }
+else
+{
+    <div class="table-wrap"><table><thead><tr><th>Company</th><th>Activity</th><th class="number">Share (%)</th><th>Classification</th><th>Standard</th><th>Version</th><th>Effective date</th></tr></thead><tbody>
+        @foreach (var row in Model.History) { <tr><td>@row.Text("company")</td><td>@row.Text("activity")<small>@row.Text("description")</small></td><td class="number">@row.Number("revenue_share")?.ToString("0.####")</td><td>@row.Text("classification")</td><td>@row.Text("standard_name") v@row.Text("standard_version")</td><td>@row.Id("version_no")</td><td class="date">@row.Date("valid_from")?.ToString("d MMM yyyy")</td></tr> }
+    </tbody></table></div>
+}
+</section>
+@section Scripts { @if (Model.CanEdit) { <script src="~/js/activities.js" asp-append-version="true"></script> } }

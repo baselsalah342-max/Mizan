@@ -1,0 +1,137 @@
+@page
+@model Mizan.Pages.Reports.DocumentModel
+@{
+    Layout = null;
+    var report = Model.Report!;
+    var entry = report.Entry;
+    var portfolio = entry.Scope == "Portfolio";
+    var detailed = entry.Type == "Stock detail";
+    var includeEvaluations = entry.Include == "Rules and activities";
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@entry.Type · @entry.Target · Mizan</title>
+    <style>
+        body { max-width: 66rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; color: #192621; background: #fff; }
+        h1, h2 { line-height: 1.2; }
+        header { border-bottom: 2px solid #335a49; padding-bottom: 1rem; }
+        section { margin: 2rem 0; }
+        a { color: #24533e; }
+        a + a { margin-left: 1rem; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin: .5rem 0 1rem; }
+        th, td { padding: .55rem; text-align: left; vertical-align: top; border-bottom: 1px solid #bac8bf; }
+        th { background: #eef3ef; }
+        .number { text-align: right; white-space: nowrap; }
+        .details { overflow-wrap: anywhere; }
+        @@media print { body { margin: 0; } nav { display: none; } tr { break-inside: avoid; } }
+    </style>
+</head>
+<body>
+    @if (!Model.Downloading)
+    {
+        <nav aria-label="Report actions"><a asp-page="Index">Back to reports</a><a asp-page-handler="Download" asp-route-id="@entry.Id">Download HTML</a></nav>
+    }
+    <header>
+        <p>Mizan · @entry.Scope report</p>
+        <h1>@entry.Type for @entry.Target</h1>
+        <p>Request #@entry.Id · Created @entry.CreatedAt.ToString("d MMM yyyy HH:mm") UTC<br />Data retrieved @Model.RetrievedAt.ToString("d MMM yyyy HH:mm") UTC</p>
+    </header>
+    <main>
+        <section aria-labelledby="overview">
+            <h2 id="overview">Compliance overview</h2>
+            @if (report.Stocks.Count == 0)
+            {
+                <p>@(portfolio ? "This portfolio has no open holdings." : "No stocks are listed in this scope.")</p>
+            }
+            else
+            {
+                <ul>
+                @foreach (var group in report.Stocks.GroupBy(stock => stock.Status).OrderBy(group => group.Key))
+                {
+                    <li>@group.Key · @group.Count() @(portfolio ? "holdings" : "listings")</li>
+                }
+                </ul>
+                @if (portfolio)
+                {
+                    var value = report.Stocks.Sum(stock => stock.Value ?? 0);
+                    var compliant = report.Stocks.Where(stock => stock.Status == "Compliant").Sum(stock => stock.Value ?? 0);
+                    <p>Portfolio value at recorded quotes: EGP @value.ToString("N2"). @if (value > 0) { <text>@((compliant / value).ToString("P1")) compliant by value.</text> }</p>
+                    @if (report.Stocks.Any(stock => stock.Value is null)) { <p>Holdings without a recorded quote are excluded from the valuation.</p> }
+                }
+                <div class="table-wrap"><table>
+                    <thead><tr>
+                        <th scope="col">Ticker</th><th scope="col">Company</th><th scope="col">Status</th>
+                        @if (portfolio) { <th scope="col" class="number">Quantity</th> }
+                        <th scope="col" class="number">Quote (EGP)</th>
+                        @if (portfolio) { <th scope="col" class="number">Value (EGP)</th> }
+                        @if (detailed) { <th scope="col">Last screened (UTC)</th><th scope="col">Standard</th> }
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var stock in report.Stocks)
+                    {
+                        <tr>
+                            <td>@stock.Ticker</td><td>@stock.Company</td><td>@stock.Status</td>
+                            @if (portfolio) { <td class="number">@stock.Quantity?.ToString("#,0.####")</td> }
+                            <td class="number">@(stock.Price?.ToString("#,0.00##") ?? "—")</td>
+                            @if (portfolio) { <td class="number">@(stock.Value?.ToString("N2") ?? "—")</td> }
+                            @if (detailed)
+                            {
+                                <td>@(stock.ScreenedAt?.ToString("d MMM yyyy HH:mm") ?? "—")</td>
+                                <td>@(stock.Standard is null ? "—" : $"{stock.Standard} v{stock.Version}")</td>
+                            }
+                        </tr>
+                    }
+                    </tbody>
+                </table></div>
+            }
+        </section>
+
+        @if (detailed || includeEvaluations)
+        {
+            @foreach (var stock in report.Stocks)
+            {
+                <section class="details" aria-label="Details for @stock.Ticker">
+                    <h2>@stock.Ticker · @stock.Company</h2>
+                    <p>@(stock.ScreenedAt.HasValue ? stock.Reason : "No screening result is available for this stock.")</p>
+                    @if (includeEvaluations)
+                    {
+                        <h3>Rule results</h3>
+                        @if (report.Rules.Contains(stock.Id))
+                        {
+                            <div class="table-wrap"><table>
+                            <thead><tr><th scope="col">Rule</th><th scope="col" class="number">Measured</th><th scope="col">Limit</th><th scope="col">Result</th></tr></thead>
+                            <tbody>
+                            @foreach (var rule in report.Rules[stock.Id])
+                            {
+                                <tr><td>@rule.Metric</td><td class="number">@rule.Measured.ToString("0.####") @rule.Unit</td><td>@rule.Operator @rule.Threshold.ToString("0.####") @rule.Unit</td><td>@(rule.Passed ? "Pass" : "Fail")</td></tr>
+                            }
+                            </tbody>
+                            </table></div>
+                        }
+                        else { <p>No rule results recorded.</p> }
+
+                        <h3>Business activities</h3>
+                        @if (report.Activities.Contains(stock.Id))
+                        {
+                            <div class="table-wrap"><table>
+                            <thead><tr><th scope="col">Activity</th><th scope="col" class="number">Share (%)</th><th scope="col">Classification</th></tr></thead>
+                            <tbody>
+                            @foreach (var activity in report.Activities[stock.Id])
+                            {
+                                <tr><td><strong>@activity.Name</strong><br />@activity.Description</td><td class="number">@activity.Share.ToString("0.####")</td><td>@activity.Classification</td></tr>
+                            }
+                            </tbody>
+                            </table></div>
+                        }
+                        else { <p>No business activity breakdown recorded.</p> }
+                    }
+                </section>
+            }
+        }
+    </main>
+</body>
+</html>

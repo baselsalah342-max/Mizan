@@ -1,25 +1,35 @@
-using Mizan.Demo;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Data.SqlClient;
+using Mizan.Accounts;
+using Mizan.Data;
 
 namespace Mizan.Pages.Investor;
 
-public class IndexModel : PageModel
+public class IndexModel(PortfolioStore store, ILogger<IndexModel> logger) : PageModel
 {
-    public IReadOnlyList<PreviewHolding> Holdings => DashboardPreviewData.Holdings;
-    public IReadOnlyList<PreviewTransaction> Transactions => DashboardPreviewData.Transactions;
-    public IEnumerable<PreviewHolding> Attention => Holdings.Where(holding => holding.Stock.Status != "Compliant");
-    public decimal TotalValue => Holdings.Sum(holding => holding.Value);
-    public decimal CostBasis => PortfolioFixtures.All.SelectMany(portfolio => portfolio.Holdings)
-        .Sum(holding => holding.Quantity * holding.AveragePrice);
-    public decimal UnrealizedReturn => TotalValue - CostBasis;
-    public decimal UnrealizedPercent => CostBasis == 0 ? 0 : UnrealizedReturn / CostBasis * 100m;
-    public int CountFor(string status) => Holdings.Count(holding => holding.Stock.Status == status);
-    public IReadOnlyList<Stock> DemoStocks => SampleData.Stocks.Where(stock => stock.Ticker is "NDFD" or "GZCM").ToArray();
-    public IReadOnlyList<int> IllustrativePerformance => DashboardPreviewData.IllustrativePerformance;
-    public decimal ValueFor(string status) => Holdings.Where(holding => holding.Stock.Status == status).Sum(holding => holding.Value);
-    public decimal PercentFor(string status) => TotalValue == 0 ? 0 : ValueFor(status) / TotalValue * 100m;
-    public decimal CompliantPercent => Math.Round(PercentFor("Compliant"), 1);
-    public int OpenAlerts => AlertFixtures.All.Count(alert => alert.State == "Open");
-    public int UnderReview => Holdings.Count(holding => holding.Stock.Status == "Under review");
-    public int PortfolioCount => Holdings.Select(holding => holding.PortfolioId).Distinct().Count();
+    public PortfolioDashboard? Dashboard { get; private set; }
+    public decimal TotalValue => Dashboard?.Statuses.Sum(status => status.Value) ?? 0;
+    public decimal PricedCost => Dashboard?.Statuses.Sum(status => status.PricedCost) ?? 0;
+    public decimal? CompliantPercent => TotalValue == 0 ? null :
+        Dashboard!.Statuses.Where(status => status.Status == "Compliant").Sum(status => status.Value) / TotalValue * 100;
+
+    public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            Dashboard = await store.DashboardAsync(AccountAccess.UserId(User), cancellationToken);
+            return Page();
+        }
+        catch (SqlException exception) when (exception.Number == 51000)
+        {
+            return Forbid();
+        }
+        catch (SqlException exception)
+        {
+            logger.LogWarning("Investor dashboard unavailable (SQL error {Number}).", exception.Number);
+            Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            return Page();
+        }
+    }
 }

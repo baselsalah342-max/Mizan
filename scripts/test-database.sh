@@ -9,7 +9,7 @@ if [[ ! "$test_prefix" =~ ^[A-Za-z][A-Za-z0-9_]{0,80}$ ]]; then
 fi
 create_script="$(mktemp)"
 trap 'rm -f "$create_script"' EXIT
-for suite in constraints investor staff integration; do
+for suite in constraints investor staff integration automation; do
     test_database="${test_prefix}_${suite}_Test"
     cat > "$create_script" <<SQL
 IF DB_ID(N'$test_database') IS NOT NULL THROW 51102, 'Test database already exists. Choose a new test prefix.', 1;

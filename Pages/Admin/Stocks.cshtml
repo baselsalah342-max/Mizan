@@ -1,27 +1,38 @@
 @page
 @model Mizan.Pages.Admin.StocksModel
 @{ ViewData["Title"] = "Stocks and prices"; }
-<div class="page-header"><div><h1>Stocks and prices</h1><p>Add listings and preview price quotes. All values are fictional; previews do not recalculate compliance.</p></div><a class="button" asp-page="Stocks" asp-route-add="true">Add stock</a></div>
-@if(Model.Feedback is not null) { <div class="feedback" role="status">@Model.Feedback</div> }
-<div asp-validation-summary="All" role="alert"></div>
-@if(Model.ShowAdd)
+<div class="page-header"><div><h1>Stocks and prices</h1><p>Manage listings and recorded quotes.</p></div><a class="button" asp-route-add="true">Add stock</a></div>
+<partial name="_StaffFeedback" model="Model" />
+@if (Model.Unavailable) { return; }
+@if (Model.ShowAdd)
 {
-<section class="panel section"><h2>Add stock preview</h2><p>New sample listings start under review. No stock will be saved.</p><form method="post" asp-page-handler="Add">
-<div class="field"><label asp-for="Listing.Ticker">Ticker</label><input asp-for="Listing.Ticker" maxlength="10" /><span asp-validation-for="Listing.Ticker"></span></div>
-<div class="field"><label asp-for="Listing.Company">Company</label><select asp-for="Listing.Company"><option value="">Choose company</option>@foreach(var company in CompaniesFixtures.Companies.Where(x => x.State == "Active")) { <option>@company.Name</option> }</select><span asp-validation-for="Listing.Company"></span></div>
-<div class="actions"><button type="submit">Preview listing</button><a asp-page="Stocks">Cancel</a></div></form></section>
+    <section class="panel section"><h2>Add listing</h2><form method="post" asp-page-handler="Add">
+        <div class="field"><label asp-for="Listing.Ticker">Ticker</label><input asp-for="Listing.Ticker" maxlength="10" required /></div>
+        <div class="field"><label asp-for="Listing.CompanyId">Company</label><select asp-for="Listing.CompanyId" required><option value="">Choose company</option>
+            @foreach (var company in Model.Companies) { <option value="@company.Id("company_id")">@company.Text("name")</option> }
+        </select></div><button type="submit">Add listing</button>
+    </form></section>
 }
 <div class="grid section admin-reference-grid">
-<section><h2>Stocks</h2><div class="table-wrap"><table><thead><tr><th scope="col">Ticker</th><th scope="col">Company</th><th scope="col">Status</th><th scope="col" class="number">Last price (EGP)</th><th scope="col" class="date">As of</th></tr></thead><tbody>
-@foreach(var stock in Model.Listings)
-{
-<tr><td class="stock-ticker">@stock.Ticker</td><td>@stock.Company</td><td><partial name="_Status" model="stock.Status" /></td><td class="number">@(stock.Price?.ToString("N2") ?? "No quote")</td><td class="date">@(stock.AsOf?.ToString("d MMM yyyy HH:mm") ?? "—")</td></tr>
-}
-</tbody></table></div></section>
-<section class="panel"><h2>Record a price</h2><p>Preview only. No quote is recorded.</p><form method="post" asp-page-handler="Price">
-<div class="field"><label asp-for="Quote.Ticker">Stock</label><select asp-for="Quote.Ticker">@foreach(var stock in StocksFixtures.Listings) { <option value="@stock.Ticker">@stock.Company (@stock.Ticker)</option> }</select><span asp-validation-for="Quote.Ticker"></span></div>
-<div class="field"><label asp-for="Quote.Price">Price (EGP)</label><input asp-for="Quote.Price" type="number" step="0.01" min="0.01" max="999999999.99" /><span asp-validation-for="Quote.Price"></span></div>
-<div class="field"><label asp-for="Quote.AsOf">As of (local exchange time)</label><input asp-for="Quote.AsOf" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}" /><span asp-validation-for="Quote.AsOf"></span></div>
-<div class="field"><label asp-for="Quote.Source">Source</label><select asp-for="Quote.Source">@foreach(var source in StocksFixtures.Sources) { <option>@source</option> }</select><span asp-validation-for="Quote.Source"></span></div>
-<button type="submit">Preview record price</button></form></section>
+    <section><h2>Listings</h2>
+    @if (Model.StockId.HasValue) { <a asp-page="Stocks">All stocks</a> }
+    <div class="table-wrap"><table><thead><tr><th>Ticker</th><th>Company</th><th>Status</th><th class="number">Last quote</th><th>As of (UTC)</th></tr></thead><tbody>
+        @foreach (var row in Model.Listings) { <tr><td><a asp-route-stockId="@row.Id("stock_id")">@row.Text("ticker")</a></td><td>@row.Text("company")</td><td><partial name="_Status" model='@row.Text("current_status")' /></td><td class="number">@(row.Number("price")?.ToString("N2") ?? "—")</td><td class="date">@row.Date("as_of_timestamp")?.ToString("d MMM yyyy HH:mm")</td></tr> }
+    </tbody></table></div>
+    @if (Model.StockId.HasValue)
+    {
+        <h2>Quote history</h2><div class="table-wrap"><table><thead><tr><th>As of (UTC)</th><th class="number">Price (EGP)</th><th>Source</th></tr></thead><tbody>
+        @foreach (var quote in Model.History) { <tr><td>@quote.Date("as_of_timestamp")?.ToString("d MMM yyyy HH:mm")</td><td class="number">@quote.Number("price")?.ToString("N2")</td><td>@quote.Text("source")</td></tr> }
+        </tbody></table></div>
+    }
+    </section>
+    <section class="panel"><h2>Record a quote</h2><form method="post" asp-page-handler="Price">
+        <div class="field"><label asp-for="Quote.StockId">Stock</label><select asp-for="Quote.StockId" required><option value="">Choose stock</option>
+            @foreach (var stock in Model.Listings) { <option value="@stock.Id("stock_id")">@stock.Text("ticker") · @stock.Text("company")</option> }
+        </select></div>
+        <div class="field"><label asp-for="Quote.Price">Price (EGP)</label><input asp-for="Quote.Price" type="number" min="0.01" step="0.01" required /></div>
+        <div class="field"><label asp-for="Quote.AsOf">As of (UTC)</label><input asp-for="Quote.AsOf" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}" required /></div>
+        <div class="field"><label asp-for="Quote.Source">Source</label><select asp-for="Quote.Source" required><option>Manual entry</option><option>Exchange feed</option></select></div>
+        <button type="submit">Record quote</button>
+    </form></section>
 </div>

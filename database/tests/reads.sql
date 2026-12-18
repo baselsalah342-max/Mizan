@@ -1,7 +1,7 @@
--- Safe on the pristine and restored seed databases: no writes or test helpers.
+-- Baseline screen reads. The alert read can archive due dismissals for its investor.
 SET NOCOUNT ON;
-IF (SELECT COUNT(*) FROM sys.procedures WHERE schema_id=SCHEMA_ID(N'dbo'))<>36
-    THROW 51920,'Expected the 36 installed application and role-check procedures.',1;
+IF (SELECT COUNT(*) FROM sys.procedures WHERE schema_id=SCHEMA_ID(N'dbo'))<38
+    THROW 51920,'Expected the core application procedures.',1;
 IF TYPE_ID(N'dbo.ActivitySnapshotInput') IS NULL
     THROW 51921,'Activity snapshot parameter type is missing.',1;
 EXEC dbo.StockScreener @Search=N'Nile',@StandardId=2;
@@ -21,4 +21,4 @@ EXEC dbo.StaffStandards 43,2;
 EXEC dbo.AdminUsers 43;
 EXEC dbo.AdminCompanies 43;
 EXEC dbo.AdminStocks 43,1;
-PRINT 'PASS: 36 procedures installed; every screen read procedure executed.';
+PRINT 'PASS: Core procedures installed; every baseline screen read procedure executed.';

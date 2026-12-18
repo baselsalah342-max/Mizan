@@ -2,12 +2,77 @@
 @model Mizan.Pages.Reports.IndexModel
 @using Mizan.Pages.Reports
 @{ ViewData["Title"] = "Reports"; }
-<div class="page-header"><div><h1>Reports</h1><p>Generate a compliance report for one portfolio, one stock or one company.</p></div></div>
-@if(Model.Feedback is not null){<div class="notice" role="status">@Model.Feedback</div>}
-<div class="report-grid"><section class="panel"><h2>New report</h2><form method="post"><div asp-validation-summary="All"></div>
-<div class="field"><label asp-for="Type">Report type</label><select asp-for="Type">@foreach(var type in ReportScope.Types){<option>@type</option>}</select><span asp-validation-for="Type"></span></div>
-<fieldset><legend>Scope</legend><div class="radio-group">@foreach(var scope in ReportScope.Scopes){<label><input type="radio" asp-for="Scope" id="scope-@scope" value="@scope" data-report-scope/>@scope</label>}</div><span asp-validation-for="Scope"></span></fieldset>
-<div class="field"><label asp-for="Target" id="target-label">@Model.Scope</label><select asp-for="Target" data-report-target>@foreach(var target in ReportScope.Targets(Model.Scope)){<option value="@target.Id">@target.Name</option>}</select><span asp-validation-for="Target"></span><small>A report covers exactly one portfolio, stock or company.</small></div>
-<div class="field"><label asp-for="Include">Include</label><select asp-for="Include"><option value="Rules and activities">Rule results and business activities</option><option value="Summary only">Summary only</option></select><span asp-validation-for="Include"></span></div><button type="submit">Generate report preview</button></form></section>
-<section><h2>Previous reports</h2><div class="table-wrap"><table><thead><tr><th>Type</th><th>Scope</th><th>Generated</th><th>Action</th></tr></thead><tbody>@foreach(var report in Mizan.Pages.Reports.IndexModel.Previous){<tr><td>@report.Type</td><td>@ReportScope.Targets(report.Scope).Single(t => t.Id == report.Target).Name</td><td class="date">@report.Generated</td><td><form method="post" asp-page-handler="Download"><input type="hidden" name="id" value="@report.Id"/><button class="secondary">Download preview</button></form></td></tr>}</tbody></table></div></section></div>
-@section Scripts{<script type="application/json" id="report-targets">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(ReportScope.Scopes.ToDictionary(s => s, s => ReportScope.Targets(s))))</script><script src="~/js/reports.js" asp-append-version="true"></script>}
+
+<div class="page-header"><div><h1>Reports</h1><p>Create a compliance report for one portfolio, stock or company.</p></div></div>
+@if (Model.Choices is not { } choices)
+{
+    <div class="notice" role="alert">Reports are temporarily unavailable. Try again later.</div>
+    return;
+}
+@{
+    var scope = ReportScope.Scopes.Contains(Model.Scope) ? Model.Scope : "Portfolio";
+    var targets = choices.Targets[scope];
+}
+<div class="report-grid">
+    <section class="panel">
+        <h2>New report</h2>
+        <form method="post">
+            <input asp-for="RequestId" type="hidden" />
+            <div asp-validation-summary="All" role="alert"></div>
+            <div class="field"><label asp-for="Type">Report type</label><select asp-for="Type">@foreach (var type in ReportScope.Types) { <option>@type</option> }</select></div>
+            <fieldset><legend>Scope</legend><div class="radio-group">
+                @foreach (var option in ReportScope.Scopes)
+                {
+                    <label><input type="radio" asp-for="Scope" id="scope-@option" value="@option" data-report-scope />@option</label>
+                }
+            </div></fieldset>
+            <div class="field">
+                <label asp-for="Target" id="target-label">@scope</label>
+                <select asp-for="Target" data-report-target required>
+                    <option value="">Choose a target</option>
+                    @foreach (var target in targets)
+                    {
+                        <option value="@ReportScope.Selection(scope, target.Id)">@target.Name</option>
+                    }
+                </select>
+                <small id="report-empty-targets" hidden="@(targets.Count != 0)">There are no available targets in this scope.</small>
+            </div>
+            <div class="field"><label asp-for="Include">Include</label>
+                <select asp-for="Include"><option value="Rules and activities">Rule results and business activities</option><option>Summary only</option></select>
+            </div>
+            <button type="submit">Generate report</button>
+        </form>
+    </section>
+    <section>
+        <h2>Report history</h2>
+        <p>Opening or downloading a saved report uses the latest data for that selection.</p>
+        @if (choices.History.Count == 0)
+        {
+            <div class="empty"><p>No reports yet.</p></div>
+        }
+        else
+        {
+            <div class="table-wrap"><table>
+                <thead><tr><th scope="col">Type</th><th scope="col">Scope</th><th scope="col">Created (UTC)</th><th scope="col">Actions</th></tr></thead>
+                <tbody>
+                @foreach (var report in choices.History)
+                {
+                    <tr>
+                        <td>@report.Type<small>@report.Include</small></td>
+                        <td>@report.Target<small>@report.Scope</small></td>
+                        <td class="date">@report.CreatedAt.ToString("d MMM yyyy HH:mm")</td>
+                        <td><div class="actions">
+                            <a asp-page="Document" asp-route-id="@report.Id">View</a>
+                            <a class="button secondary" asp-page="Document" asp-page-handler="Download" asp-route-id="@report.Id">Download HTML</a>
+                        </div></td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+</div>
+@section Scripts {
+    <script type="application/json" id="report-targets">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(choices.Targets))</script>
+    <script src="~/js/reports.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,79 @@
+@model Mizan.Data.ScreenedStock
+
+<p><a asp-page="/Stocks/Index">← Stock screener</a></p>
+<header class="page-header">
+    <div>
+        <p><partial name="_Status" model="Model.Status" /> <span class="muted">@Model.Ticker · @Model.Sector</span></p>
+        <h1>@Model.Company</h1>
+        <p>Fictional data from the Mizan database</p>
+    </div>
+    <div class="actions">
+        <a class="button" asp-page="/Portfolios/Index" asp-route-ticker="@Model.Ticker">Record a trade</a>
+        <a class="button secondary" asp-page="/Reports/Index" asp-route-scope="Stock" asp-route-ticker="@Model.Ticker">Generate report</a>
+    </div>
+</header>
+<div class="panel">
+    @if (Model.Price is { } price)
+    {
+        <p>Latest recorded price <strong>EGP @price.ToString("N2")</strong> · @Model.QuotedAt?.ToString("d MMM yyyy HH:mm") UTC</p>
+    }
+    else
+    {
+        <p>No price has been recorded for this listing.</p>
+    }
+    @if (Model.EvaluatedAt is { } evaluated)
+    {
+        <p>Screened @evaluated.ToString("d MMM yyyy") under @Model.Standard v@(Model.StandardVersion), using statement v@(Model.StatementVersion) for @Model.PeriodEnd?.ToString("d MMM yyyy").</p>
+        <p>Automated outcome <partial name="_Status" model="Model.AutomatedOutcome" /></p>
+        <p>@Model.Reason</p>
+    }
+    else
+    {
+        <p>No screening result is available for this selection.</p>
+    }
+</div>
+@if (Model.Rules.Count > 0)
+{
+    <section class="section">
+        <h2>Financial rules</h2>
+        <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Metric</th><th scope="col" class="number">Measured</th><th scope="col">Comparison</th><th scope="col">Result</th></tr></thead>
+            <tbody>
+            @foreach (var rule in Model.Rules)
+            {
+                <tr><td>@rule.Name</td><td class="number">@rule.Measured.ToString("0.####") @rule.Unit</td><td>@rule.Operator @rule.Threshold.ToString("0.####") @rule.Unit</td><td><partial name="_Status" model='@(rule.Passed ? "Pass" : "Fail")' /></td></tr>
+            }
+            </tbody>
+        </table></div>
+    </section>
+}
+@if (Model.Activities.Count > 0)
+{
+    <section class="section">
+        <h2>Business activities used in screening</h2>
+        <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Activity</th><th scope="col" class="number">Share</th><th scope="col">Classification</th></tr></thead>
+            <tbody>
+            @foreach (var activity in Model.Activities)
+            {
+                <tr><td>@activity.Name<small>@activity.Description</small></td><td class="number">@activity.Share.ToString("0.####")%</td><td><partial name="_Status" model="activity.Classification" /></td></tr>
+            }
+            </tbody>
+        </table></div>
+    </section>
+}
+@if (Model.Rulings.Count > 0)
+{
+    <section class="section">
+        <h2>Ruling history</h2>
+        <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Date</th><th scope="col">Scholar</th><th scope="col">Decision</th><th scope="col">Justification</th></tr></thead>
+            <tbody>
+            @foreach (var ruling in Model.Rulings)
+            {
+                <tr><td class="date">@ruling.DecidedAt.ToString("d MMM yyyy")</td><td>@ruling.Scholar</td><td><partial name="_Status" model="ruling.Decision" /></td><td>@ruling.Justification</td></tr>
+            }
+            </tbody>
+        </table></div>
+    </section>
+}

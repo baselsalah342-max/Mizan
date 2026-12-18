@@ -6,12 +6,7 @@
 }
 
 <h1>Create your account</h1>
-<p>Create an investor profile to follow portfolios and alerts in the planned application.</p>
-<p class="notice">Investor registration demo. Use fictional details. No account or data will be saved.</p>
-@if (Model.Submitted)
-{
-    <div class="feedback" role="status"><strong>Investor registration preview validated.</strong> No account was created. <a asp-page="/Account/Login">Return to sign in</a>.</div>
-}
+<p>Create an Investor account.</p>
 <form method="post" novalidate>
     <div asp-validation-summary="ModelOnly" role="alert"></div>
     <div class="field">
@@ -28,7 +23,7 @@
         <div class="field">
             <label asp-for="Input.Password">Password</label>
             <input asp-for="Input.Password" type="password" value="" autocomplete="new-password" placeholder="Enter your password" aria-describedby="password-help password-error" />
-            <small id="password-help">Use 8–128 characters.</small>
+            <small id="password-help">Use 12–128 characters.</small>
             <span asp-validation-for="Input.Password" id="password-error"></span>
         </div>
         <div class="field">

@@ -1,3 +1,4 @@
+SET QUOTED_IDENTIFIER ON;
 -- Reproducible fictional data. Run once after schema.sql in an empty database.
 -- Fixed demonstration date: 9 December 2026. Hash placeholders cannot authenticate.
 SET NOCOUNT ON;
@@ -159,18 +160,19 @@ BEGIN
     IF @i%3<>0
         INSERT dbo.Ruling (result_id,analyst_user_id,decision,justification,decided_at)
         VALUES (@i+40,42,@status,N'Fictional scholar confirmed the supplied ratios and the exact current activity snapshot.','2026-12-05T12:30:00');
-    INSERT dbo.Alert (recipient_user_id,result_id,state,created_at,previous_status,new_status,handled_at,archived_at,portfolio_id)
+    INSERT dbo.Alert (recipient_user_id,result_id,state,created_at,previous_status,new_status,handled_at,dismissed_at,archived_at,portfolio_id)
     VALUES (@i,@i+40,CASE @i%3 WHEN 1 THEN 'open' WHEN 2 THEN 'handled' ELSE 'dismissed' END,'2026-12-05T13:00:00',
         CASE WHEN @i%3=1 THEN N'Under review' ELSE N'Compliant' END,@status,
-        CASE WHEN @i%3=2 THEN CAST('2026-12-06T12:00:00' AS datetime2(0)) END,NULL,@i);
+        CASE WHEN @i%3=2 THEN CAST('2026-12-06T12:00:00' AS datetime2(0)) END,
+        CASE WHEN @i%3=0 THEN CAST('2026-12-06T12:00:00' AS datetime2(0)) END,NULL,@i);
     INSERT dbo.Report (requester_user_id,report_type,filter_parameters,generated_at,portfolio_id,stock_id,company_id)
     VALUES (@i,CASE WHEN @i%3=2 THEN N'Stock detail' ELSE N'Compliance summary' END,N'Summary only','2026-12-07',
         CASE WHEN @i%3=1 THEN @i END,CASE WHEN @i%3=2 THEN @i END,CASE WHEN @i%3=0 THEN @i END);
     SET @i+=1;
 END;
-INSERT dbo.Alert (recipient_user_id,result_id,state,created_at,previous_status,new_status,handled_at,archived_at,portfolio_id) VALUES
-(1,42,'open','2026-12-05T13:00:00',N'Compliant',N'Non-compliant',NULL,NULL,1),
-(1,43,'open','2026-12-05T13:00:00',N'Compliant',N'Under review',NULL,NULL,1);
+INSERT dbo.Alert (recipient_user_id,result_id,state,created_at,previous_status,new_status,handled_at,dismissed_at,archived_at,portfolio_id) VALUES
+(1,42,'open','2026-12-05T13:00:00',N'Compliant',N'Non-compliant',NULL,NULL,NULL,1),
+(1,43,'open','2026-12-05T13:00:00',N'Compliant',N'Under review',NULL,NULL,NULL,1);
 
 COMMIT TRANSACTION;
 PRINT N'Fictional Mizan seed complete. No real sign-in, screening or report generation occurred.';

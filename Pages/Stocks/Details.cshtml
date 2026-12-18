@@ -2,6 +2,19 @@
 @model Mizan.Pages.Stocks.DetailsModel
 @using System.Globalization
 @using Mizan.Pages.Stocks
+@{ ViewData["Title"] = "Stock details"; }
+@if (Model.DatabaseUnavailable)
+{
+    <div class="notice" role="alert">Stock data is temporarily unavailable. Try again later.</div>
+    <p><a asp-page="/Stocks/Index">Return to stock screener</a></p>
+    return;
+}
+@if (Model.DatabaseStock is { } databaseStock)
+{
+    ViewData["Title"] = databaseStock.Company;
+    <partial name="_DatabaseStock" model="databaseStock" />
+    return;
+}
 @{ ViewData["Title"] = Model.Stock.Company; }
 <p><a asp-page="/Stocks/Index">← Stock screener</a></p>
 <div class="two-columns section">

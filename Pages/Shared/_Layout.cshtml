@@ -1,13 +1,14 @@
-@inject IWebHostEnvironment Environment
+@using Mizan.Accounts
 @{
     var path = Context.Request.Path.Value ?? "";
-    var analyst = path.StartsWith("/Analyst", StringComparison.OrdinalIgnoreCase);
-    var admin = path.StartsWith("/Admin", StringComparison.OrdinalIgnoreCase);
-    var workspace = analyst || admin || new[] { "/Investor", "/Stocks", "/Portfolios", "/Alerts", "/Reports" }
-        .Any(area => path.StartsWith(area, StringComparison.OrdinalIgnoreCase));
-    var name = analyst ? "Omar Farouk" : admin ? "Salma Adel" : "Mariam Hassan";
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var analyst = User.IsInRole(AccountAccess.Analyst);
+    var admin = User.IsInRole(AccountAccess.Admin);
+    var name = User.Identity?.Name ?? "";
     var role = analyst ? "Sharia analyst" : admin ? "Administrator" : "Investor";
-    var initials = analyst ? "OF" : admin ? "SA" : "MH";
+    var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+    var featurePreview = new[] { "/Investor/Wallet", "/Investor/AddFunds", "/Investor/UploadReceipt", "/Investor/ReceiptDetails", "/Investor/FundingReview", "/Investor/FundingStatus", "/Investor/FundingReceipt", "/Investor/WalletHistory" }
+        .Any(area => Context.Request.Path.StartsWithSegments(area));
     var links = analyst
         ? new[] { ("/Analyst/Queue", "Review queue"), ("/Analyst/Manual", "Manual screening"), ("/Analyst/Activities", "Company activities"), ("/Analyst/Statements/Index", "Financial statements"), ("/Analyst/Standards", "Standards and rules") }
         : admin
@@ -27,7 +28,7 @@
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
         <a class="brand" asp-page="/Index"><span class="brand-mark" aria-hidden="true">●</span> Mizan</a>
-        @if (workspace)
+        @if (signedIn)
         {
             <nav aria-label="Workspace">
                 @foreach (var link in links)
@@ -41,7 +42,8 @@
             <div class="identity">
                 <span>@name<small>@role</small></span>
                 <span class="avatar" aria-hidden="true">@initials</span>
-                <a class="button secondary" asp-page="@(analyst ? "/Account/Login" : "/Index")">Log out</a>
+                <a asp-page="/Account/ChangePassword">Change password</a>
+                <form method="post" asp-page="/Account/Logout"><button type="submit" class="secondary">Log out</button></form>
             </div>
         }
         else
@@ -49,17 +51,14 @@
             <a class="button secondary" asp-page="/Account/Login">Log in</a>
         }
     </header>
-    @if (Environment.IsDevelopment())
-    {
-        <aside class="preview-bar" aria-label="Development preview">
-            <span>Development-only preview · Fictional sample data</span>
-            <a asp-page="/Investor/Index">Investor</a>
-            <a asp-page="/Analyst/Queue">Scholar</a>
-            <a asp-page="/Admin/Index">Admin</a>
-        </aside>
-    }
-    <main id="main" class="container">@RenderBody()</main>
-    <footer class="site-footer">Mizan · University project · Demo actions do not persist</footer>
+    <main id="main" class="container">
+        @if (featurePreview)
+        {
+            <div class="notice">This workspace still uses fictional sample data. Account access is enforced.</div>
+        }
+        @RenderBody()
+    </main>
+    <footer class="site-footer">Mizan · University project</footer>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

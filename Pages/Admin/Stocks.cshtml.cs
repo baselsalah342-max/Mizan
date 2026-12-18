@@ -1,60 +1,72 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
+using Mizan.Data;
+using static Mizan.Data.StaffStore;
 
 namespace Mizan.Pages.Admin;
 
-public class StocksModel : PageModel
+public class StocksModel(StaffStore store, ILogger<StocksModel> logger) : StaffPageModel(store, logger)
 {
-    public IReadOnlyList<PreviewListing> Listings { get; private set; } = StocksFixtures.Listings;
-    public ListingInput Listing { get; set; } = new();
-    public PriceInput Quote { get; set; } = new() { Ticker = "NDFD", Price = 48.20m, AsOf = new(2026, 12, 8, 15, 30, 0), Source = "Exchange feed" };
+    public IReadOnlyList<StaffRow> Listings { get; private set; } = [];
+    public IReadOnlyList<StaffRow> Companies { get; private set; } = [];
+    public IReadOnlyList<StaffRow> History { get; private set; } = [];
     public bool ShowAdd { get; private set; }
-    public string? Feedback { get; private set; }
+    public int? StockId { get; private set; }
+    public ListingInput Listing { get; private set; } = new();
+    public QuoteInput Quote { get; private set; } = new();
 
-    public void OnGet(bool add = false) => ShowAdd = add;
+    public Task<IActionResult> OnGetAsync(bool add, int? stockId)
+    {
+        ShowAdd = add;
+        StockId = stockId;
+        Quote.StockId = stockId;
+        Quote.AsOf = DateTime.UtcNow;
+        return LoadAsync(RefreshAsync);
+    }
 
-    public void OnPostAdd([Bind(Prefix = "Listing")] ListingInput listing)
+    public Task<IActionResult> OnPostAddAsync([Bind(Prefix = "Listing")] ListingInput listing)
     {
         Listing = listing;
         ShowAdd = true;
-        if (!CompaniesFixtures.Companies.Any(x => x.Name == listing.Company && x.State == "Active"))
-            ModelState.AddModelError("Listing.Company", "Select a known active company.");
-        if (StocksFixtures.Listings.Any(x => string.Equals(x.Ticker, listing.Ticker?.Trim(), StringComparison.OrdinalIgnoreCase)))
-            ModelState.AddModelError("Listing.Ticker", "This sample ticker already exists.");
-        if (!ModelState.IsValid) return;
-        Listings = Listings.Append(new(listing.Ticker.Trim().ToUpperInvariant(), listing.Company, "Under review", null, null)).ToArray();
-        Feedback = "Simulated listing shown below as under review with no quote. No listing or compliance result was saved; reload resets the preview.";
-        ShowAdd = false;
+        return SaveAsync("AdminAddStock", RefreshAsync, () => Saved("Listing added."),
+            Id("@CompanyId", listing.CompanyId), Text("@Ticker", listing.Ticker, 16));
     }
 
-    public void OnPostPrice([Bind(Prefix = "Quote")] PriceInput quote)
+    public Task<IActionResult> OnPostPriceAsync([Bind(Prefix = "Quote")] QuoteInput quote)
     {
         Quote = quote;
-        if (!StocksFixtures.Listings.Any(x => x.Ticker == quote.Ticker))
-            ModelState.AddModelError("Quote.Ticker", "Select a known listing.");
-        if (!StocksFixtures.Sources.Contains(quote.Source)) ModelState.AddModelError("Quote.Source", "Select a listed price source.");
-        if (quote.Price.HasValue && decimal.Round(quote.Price.Value, 2) != quote.Price.Value)
+        if (quote.Price.HasValue && decimal.Round(quote.Price.Value, 2) != quote.Price)
             ModelState.AddModelError("Quote.Price", "Use at most two decimal places.");
-        if (quote.AsOf.HasValue && (quote.AsOf.Value.Year < 2000 || quote.AsOf.Value.Year > 2100))
-            ModelState.AddModelError("Quote.AsOf", "Enter a quote date between 2000 and 2100.");
-        if (!ModelState.IsValid) return;
-        Listings = Listings.Select(x => x.Ticker == quote.Ticker ? x with { Price = quote.Price, AsOf = quote.AsOf } : x).ToArray();
-        Feedback = $"Simulated {quote.Ticker} quote from {quote.Source} shown below. No price was recorded or screening recalculated; reload resets the preview.";
+        return SaveAsync("AdminAddQuote", RefreshAsync, () => Saved("Quote recorded."),
+            Id("@StockId", quote.StockId), Number("@Price", quote.Price), Timestamp("@AsOf", quote.AsOf),
+            Text("@Source", quote.Source, 100));
+    }
+
+    private async Task RefreshAsync()
+    {
+        var result = await ReadAsync("AdminStocks", Id("@StockId", StockId));
+        Listings = result[0];
+        History = StockId.HasValue ? result[1] : [];
+        Companies = result[2];
+    }
+
+    private IActionResult Saved(string message)
+    {
+        Feedback = message;
+        return RedirectToPage();
     }
 
     public class ListingInput
     {
-        [Required, StringLength(10), RegularExpression("[A-Za-z][A-Za-z0-9]{0,9}", ErrorMessage = "Use a letter followed by letters or digits, up to 10 characters.")]
-        public string Ticker { get; set; } = "";
-        [Required] public string Company { get; set; } = "";
+        [Required, RegularExpression("^[A-Za-z][A-Za-z0-9]{0,9}$")] public string? Ticker { get; set; }
+        [Required] public int? CompanyId { get; set; }
     }
-    public class PriceInput
+
+    public class QuoteInput
     {
-        [Required] public string Ticker { get; set; } = "";
-        [Required, Range(typeof(decimal), "0.01", "999999999.99", ErrorMessage = "Enter a positive price from 0.01 to 999,999,999.99 EGP.")]
-        public decimal? Price { get; set; }
+        [Required] public int? StockId { get; set; }
+        [Required, Range(typeof(decimal), "0.01", "999999999.99")] public decimal? Price { get; set; }
         [Required] public DateTime? AsOf { get; set; }
-        [Required] public string Source { get; set; } = "";
+        [Required, StringLength(100)] public string? Source { get; set; }
     }
 }

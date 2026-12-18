@@ -6,21 +6,10 @@
 }
 
 <h1>Sign in</h1>
-<p>Investors, Sharia analysts and administrators use the same sign-in screen in the planned application.</p>
-<p class="notice">Demo only. Enter fictional details to check validation. No sign-in takes place.</p>
-@if (Model.Submitted)
+<p>Sign in with your Mizan account.</p>
+@if (Model.Feedback is not null)
 {
-    <div class="feedback" role="status">
-        <strong>Demo validation passed.</strong> You have not been signed in.
-        @if (Model.IsDevelopment)
-        {
-            <span>Use the Development-only role preview bar above to explore a workspace.</span>
-        }
-        else
-        {
-            <span>Live sign-in is not available in this university project.</span>
-        }
-    </div>
+    <div class="feedback" role="status">@Model.Feedback</div>
 }
 <form method="post" novalidate>
     <div asp-validation-summary="ModelOnly" role="alert"></div>

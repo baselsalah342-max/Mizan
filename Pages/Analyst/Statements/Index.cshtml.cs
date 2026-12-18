@@ -1,23 +1,31 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Mizan.Demo;
+using Mizan.Data;
+using static Mizan.Data.StaffStore;
 
 namespace Mizan.Pages.Analyst.Statements;
 
-public class IndexModel : PageModel
+public class IndexModel(StaffStore store, ILogger<IndexModel> logger) : StaffPageModel(store, logger)
 {
-    [BindProperty(SupportsGet = true)] public string? Company { get; set; }
-    [BindProperty(SupportsGet = true)] public string? Statement { get; set; }
-    public IReadOnlyList<DemoStatement> Rows { get; private set; } = [];
-    public DemoStatement? Selected { get; private set; }
+    [BindProperty(SupportsGet = true)] public int? CompanyId { get; set; }
+    public IReadOnlyList<StaffRow> Companies { get; private set; } = [];
+    public IReadOnlyList<StaffRow> Statements { get; private set; } = [];
+    public IReadOnlyList<StaffRow> Figures { get; private set; } = [];
+    public StaffRow? Selected { get; private set; }
 
-    public void OnGet()
+    public async Task<IActionResult> OnGetAsync(int? statementId)
     {
-        if (!string.IsNullOrEmpty(Company) && !SampleData.Stocks.Any(stock => stock.Ticker == Company))
-            ModelState.AddModelError(nameof(Company), "Select a listed company or All companies.");
-        Rows = ModelState.IsValid ? StatementFixtures.Rows.Where(row => string.IsNullOrEmpty(Company) || row.Ticker == Company).ToArray() : [];
-        if (string.IsNullOrEmpty(Statement)) return;
-        Selected = Rows.FirstOrDefault(row => row.Id == Statement);
-        if (Selected is null) ModelState.AddModelError(nameof(Statement), "Select a statement belonging to the chosen company.");
+        var action = await LoadAsync(async () =>
+        {
+            Companies = (await ReadAsync("StaffWorkbench"))[0];
+            Statements = (await ReadAsync("StaffStatements", Id("@CompanyId", CompanyId)))[0];
+            if (statementId.HasValue)
+            {
+                var result = await ReadAsync("StaffStatements", Id("@CompanyId", CompanyId), Id("@StatementId", statementId));
+                Selected = result[0].SingleOrDefault();
+                Figures = result[1];
+            }
+        });
+        return statementId.HasValue && Selected is null && !Unavailable && action is PageResult ? NotFound() : action;
     }
 }

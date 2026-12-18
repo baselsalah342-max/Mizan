@@ -12,23 +12,40 @@ BEGIN
 END;
 GO
 CREATE OR ALTER PROCEDURE dbo.StaffReviewQueue
-    @ActorId int, @Search nvarchar(150) = N'', @FailedOnly bit = 0, @WaitingOnly bit = 1, @IncludeSummary bit = 1
+    @ActorId int, @Search nvarchar(150) = N'', @FailedOnly bit = 0, @WaitingOnly bit = 1, @IncludeSummary bit = 1, @FailedMetricId int = NULL, @WaitingBand varchar(7) = NULL, @IncludeFailureColumns bit = 0
 AS
 BEGIN
     SET NOCOUNT ON;
     EXEC dbo.StaffRequireRole @ActorId;
     SELECT r.result_id, s.ticker, c.name AS company, r.automated_outcome, r.status, r.evaluated_at,
-        st.name AS standard_name, st.version, e.failed_rules, DATEDIFF(day, r.evaluated_at, SYSUTCDATETIME()) AS waiting_days
+        st.name AS standard_name, st.version, e.failed_rules, DATEDIFF(day, r.evaluated_at, SYSUTCDATETIME()) AS waiting_days,
+        failure.metric AS failed_metric, failure.measured_value AS failed_measured, failure.threshold AS failed_threshold,
+        failure.operator AS failed_operator, failure.unit AS failed_unit
+    INTO #ReviewQueue
     FROM dbo.Stock s JOIN dbo.Company c ON c.company_id = s.company_id
     CROSS APPLY (SELECT TOP (1) * FROM dbo.Compliance_Result x WHERE x.stock_id = s.stock_id ORDER BY evaluated_at DESC, result_id DESC) r
     JOIN dbo.Compliance_Standard st ON st.standard_id = r.standard_id
     CROSS APPLY (SELECT COUNT(*) AS failed_rules FROM dbo.Rule_Evaluation x WHERE x.result_id = r.result_id AND x.passed = 0) e
+    OUTER APPLY (SELECT TOP (1) m.name AS metric, x.measured_value, k.threshold, k.operator, m.unit
+        FROM dbo.Rule_Evaluation x JOIN dbo.Compliance_Rule k ON k.rule_id=x.rule_id
+        JOIN dbo.Metric_Definition m ON m.metric_definition_id=k.metric_definition_id
+        WHERE x.result_id=r.result_id AND x.passed=0 AND (@FailedMetricId IS NULL OR m.metric_definition_id=@FailedMetricId)
+        ORDER BY x.evaluation_id) failure
     OUTER APPLY (SELECT TOP (1) decision FROM dbo.Ruling x WHERE x.result_id = r.result_id ORDER BY decided_at DESC, ruling_id DESC) latest_ruling
     WHERE (s.ticker LIKE N'%' + @Search + N'%' OR c.name LIKE N'%' + @Search + N'%')
         AND (r.status <> N'Compliant' OR e.failed_rules > 0)
         AND (@FailedOnly = 0 OR e.failed_rules > 0)
+        AND (@FailedMetricId IS NULL OR failure.metric IS NOT NULL)
+        AND (@WaitingBand IS NULL
+             OR (@WaitingBand='week' AND DATEDIFF(day,r.evaluated_at,SYSUTCDATETIME()) <= 7)
+             OR (@WaitingBand='older' AND DATEDIFF(day,r.evaluated_at,SYSUTCDATETIME()) > 7))
         AND (@WaitingOnly = 0 OR latest_ruling.decision IS NULL OR latest_ruling.decision = N'Under review')
-    ORDER BY r.evaluated_at, r.result_id;
+    ;
+    IF @IncludeFailureColumns = 1
+        SELECT * FROM #ReviewQueue ORDER BY evaluated_at, result_id;
+    ELSE
+        SELECT result_id, ticker, company, automated_outcome, status, evaluated_at, standard_name, version, failed_rules, waiting_days
+        FROM #ReviewQueue ORDER BY evaluated_at, result_id;
     IF @IncludeSummary = 1 SELECT COUNT(*) AS rulings_this_week FROM dbo.Ruling WHERE decided_at >= DATEADD(day, -7, SYSUTCDATETIME());
 END;
 GO
@@ -54,7 +71,7 @@ BEGIN
 END;
 GO
 CREATE OR ALTER PROCEDURE dbo.ScholarRuling
-    @ActorId int, @ResultId int, @Action nvarchar(10), @Justification nvarchar(max), @RulingId int = NULL OUTPUT
+    @ActorId int, @ResultId int, @Action nvarchar(10), @Justification nvarchar(max), @RulingId int = NULL OUTPUT, @ExpectedRulingId int = NULL
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
@@ -69,6 +86,9 @@ BEGIN
         IF @StockId IS NULL THROW 51001, 'Unknown screening result.', 1;
         SELECT @Previous = current_status FROM dbo.Stock WITH (UPDLOCK, HOLDLOCK) WHERE stock_id = @StockId;
         SELECT @Outcome = automated_outcome FROM dbo.Compliance_Result WITH (UPDLOCK, HOLDLOCK) WHERE result_id = @ResultId;
+        IF @ExpectedRulingId IS NOT NULL AND @ExpectedRulingId <> ISNULL(
+            (SELECT TOP (1) ruling_id FROM dbo.Ruling WHERE result_id=@ResultId ORDER BY decided_at DESC, ruling_id DESC), 0)
+            THROW 51040, 'The ruling changed after this page opened. Reload the result before issuing another decision.', 1;
         SET @Decision = CASE @Action WHEN N'confirm' THEN @Outcome WHEN N'override' THEN N'Compliant' ELSE N'Under review' END;
         INSERT dbo.Ruling(result_id, analyst_user_id, decision, justification, decided_at) VALUES (@ResultId, @ActorId, @Decision, @Justification, @Now);
         SET @RulingId = CONVERT(int, SCOPE_IDENTITY());
@@ -89,57 +109,126 @@ BEGIN
     END CATCH;
 END;
 GO
+-- Internal evaluator. The caller supplies the transaction and verifies the Analyst role.
+CREATE OR ALTER PROCEDURE dbo.EvaluateStockListing
+    @ActorId int, @StockId int, @StatementId int, @StandardId int, @PriceQuoteId int,
+    @Automatic bit, @ResultId int OUTPUT, @BlockCode int OUTPUT, @BlockReason nvarchar(160) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @ResultId = NULL;
+    SET @BlockCode = NULL;
+    SET @BlockReason = NULL;
+
+    DECLARE @CompanyId int, @Previous nvarchar(20), @Outcome nvarchar(20), @Now datetime2(0) = SYSUTCDATETIME();
+    SELECT @CompanyId = company_id FROM dbo.Stock WHERE stock_id=@StockId;
+
+    -- Match statement saves: lock the company before the stock and statement.
+    IF NOT EXISTS (SELECT 1 FROM dbo.Company WITH (UPDLOCK, HOLDLOCK) WHERE company_id=@CompanyId AND active=1)
+    BEGIN
+        SET @BlockCode = 51004;
+        SET @BlockReason = N'Choose a stock belonging to an active company.';
+        RETURN;
+    END;
+    SELECT @Previous = current_status FROM dbo.Stock WITH (UPDLOCK, HOLDLOCK) WHERE stock_id=@StockId;
+    IF NOT EXISTS (SELECT 1 FROM dbo.Financial_Statement WITH (HOLDLOCK) WHERE statement_id=@StatementId AND company_id=@CompanyId AND archived_at IS NULL AND submitted_at<=@Now)
+    BEGIN
+        SET @BlockCode = 51005;
+        SET @BlockReason = N'Statement must be a current snapshot of this company.';
+        RETURN;
+    END;
+    IF NOT EXISTS (SELECT 1 FROM dbo.Compliance_Standard WITH (HOLDLOCK) WHERE standard_id=@StandardId AND active=1)
+    BEGIN
+        SET @BlockCode = 51006;
+        SET @BlockReason = N'Choose an active standard.';
+        RETURN;
+    END;
+    IF @PriceQuoteId IS NULL
+        SELECT TOP (1) @PriceQuoteId = price_quote_id FROM dbo.Price_Quote
+        WHERE stock_id=@StockId AND as_of_timestamp<=@Now ORDER BY as_of_timestamp DESC,price_quote_id DESC;
+    IF NOT EXISTS (SELECT 1 FROM dbo.Price_Quote WHERE price_quote_id=@PriceQuoteId AND stock_id=@StockId AND as_of_timestamp<=@Now)
+    BEGIN
+        SET @BlockCode = 51007;
+        SET @BlockReason = N'Quote must belong to this stock and cannot be in the future.';
+        RETURN;
+    END;
+    IF NOT EXISTS (SELECT 1 FROM dbo.Compliance_Rule WITH (HOLDLOCK) WHERE standard_id=@StandardId AND active=1)
+    BEGIN
+        SET @BlockCode = 51008;
+        SET @BlockReason = N'Standard needs active rules.';
+        RETURN;
+    END;
+    IF EXISTS (SELECT 1 FROM dbo.Compliance_Rule cr LEFT JOIN dbo.Financial_Metric fm ON fm.metric_definition_id=cr.metric_definition_id AND fm.statement_id=@StatementId
+        WHERE cr.standard_id=@StandardId AND cr.active=1 AND fm.financial_metric_id IS NULL)
+    BEGIN
+        SET @BlockCode = 51009;
+        SET @BlockReason = N'Statement is missing a required supplied screening metric.';
+        RETURN;
+    END;
+
+    DECLARE @Evaluations TABLE (rule_id int, measured_value decimal(19,4), passed bit);
+    INSERT @Evaluations
+    SELECT cr.rule_id, fm.measured_value, CASE WHEN
+        (cr.operator = '<=' AND fm.measured_value <= cr.threshold) OR (cr.operator = '>=' AND fm.measured_value >= cr.threshold) OR
+        (cr.operator = '<' AND fm.measured_value < cr.threshold) OR (cr.operator = '>' AND fm.measured_value > cr.threshold) OR
+        (cr.operator = '=' AND fm.measured_value = cr.threshold) THEN 1 ELSE 0 END
+    FROM dbo.Compliance_Rule cr WITH (HOLDLOCK) JOIN dbo.Financial_Metric fm ON fm.metric_definition_id=cr.metric_definition_id AND fm.statement_id=@StatementId
+    WHERE cr.standard_id=@StandardId AND cr.active=1;
+
+    DECLARE @Activities TABLE (company_activity_id int, classification nvarchar(12), revenue_share decimal(9,4));
+    INSERT @Activities
+    SELECT company_activity_id, classification, revenue_share FROM dbo.Company_Activity WITH (HOLDLOCK)
+    WHERE company_id=@CompanyId AND standard_id=@StandardId AND valid_from<=CONVERT(date,@Now)
+        AND version_no=(SELECT MAX(version_no) FROM dbo.Company_Activity
+            WHERE company_id=@CompanyId AND standard_id=@StandardId AND valid_from<=CONVERT(date,@Now));
+    IF NOT EXISTS (SELECT 1 FROM @Activities) OR (SELECT SUM(revenue_share) FROM @Activities) <> 100
+    BEGIN
+        SET @BlockCode = 51010;
+        SET @BlockReason = N'Current activity snapshot must total 100 percent.';
+        RETURN;
+    END;
+
+    SET @Outcome = CASE WHEN EXISTS (SELECT 1 FROM @Evaluations WHERE passed=0)
+            OR EXISTS (SELECT 1 FROM @Activities WHERE classification=N'Prohibited' AND revenue_share>0) THEN N'Non-compliant'
+        WHEN EXISTS (SELECT 1 FROM @Activities WHERE classification=N'Doubtful' AND revenue_share>0) THEN N'Under review'
+        ELSE N'Compliant' END;
+    INSERT dbo.Compliance_Result(stock_id,statement_id,standard_id,evaluated_at,automated_outcome,status,
+        trigger_type,triggered_by_user_id,reason_summary,price_quote_id)
+    VALUES (@StockId,@StatementId,@StandardId,@Now,@Outcome,@Outcome,CASE WHEN @Automatic=1 THEN 'AUTO' ELSE 'MANUAL' END,
+        CASE WHEN @Automatic=0 THEN @ActorId END,
+        N'Recorded statement metrics evaluated against active rules and the current activity snapshot.',@PriceQuoteId);
+    SET @ResultId = CONVERT(int,SCOPE_IDENTITY());
+    INSERT dbo.Rule_Evaluation(result_id,rule_id,measured_value,passed,standard_id)
+    SELECT @ResultId,rule_id,measured_value,passed,@StandardId FROM @Evaluations;
+    INSERT dbo.Compliance_Result_Activity(result_id,company_activity_id)
+    SELECT @ResultId,company_activity_id FROM @Activities;
+    UPDATE dbo.Stock SET current_status=@Outcome WHERE stock_id=@StockId;
+
+    IF @Previous <> @Outcome
+        INSERT dbo.Alert(recipient_user_id,result_id,state,created_at,previous_status,new_status,portfolio_id)
+        SELECT p.owner_user_id,@ResultId,'open',@Now,@Previous,@Outcome,p.portfolio_id
+        FROM dbo.Portfolio_Holding h JOIN dbo.Portfolio p ON p.portfolio_id=h.portfolio_id
+        WHERE h.stock_id=@StockId AND h.quantity>0;
+END;
+GO
 CREATE OR ALTER PROCEDURE dbo.ScholarManualScreen
     @ActorId int, @StockId int, @StatementId int, @StandardId int,
     @PriceQuoteId int = NULL, @ResultId int = NULL OUTPUT
 AS
 BEGIN
-    SET NOCOUNT ON; SET XACT_ABORT ON;
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
     EXEC dbo.StaffRequireRole @ActorId, N'Sharia Analyst';
     BEGIN TRY
         BEGIN TRANSACTION;
-        DECLARE @CompanyId int, @Previous nvarchar(20), @Outcome nvarchar(20), @Now datetime2(0) = SYSUTCDATETIME();
-        SELECT @CompanyId = s.company_id, @Previous = s.current_status FROM dbo.Stock s WITH (UPDLOCK, HOLDLOCK)
-        JOIN dbo.Company c ON c.company_id = s.company_id WHERE s.stock_id = @StockId AND c.active = 1;
-        IF @CompanyId IS NULL THROW 51004, 'Choose a stock belonging to an active company.', 1;
-        IF NOT EXISTS (SELECT 1 FROM dbo.Financial_Statement WITH (HOLDLOCK) WHERE statement_id = @StatementId AND company_id = @CompanyId AND archived_at IS NULL AND submitted_at <= @Now)
-            THROW 51005, 'Statement must be a current snapshot of this company.', 1;
-        IF NOT EXISTS (SELECT 1 FROM dbo.Compliance_Standard WITH (HOLDLOCK) WHERE standard_id = @StandardId AND active = 1) THROW 51006, 'Choose an active standard.', 1;
-        IF @PriceQuoteId IS NULL SELECT TOP (1) @PriceQuoteId = price_quote_id FROM dbo.Price_Quote WHERE stock_id = @StockId AND as_of_timestamp <= @Now ORDER BY as_of_timestamp DESC, price_quote_id DESC;
-        IF NOT EXISTS (SELECT 1 FROM dbo.Price_Quote WHERE price_quote_id = @PriceQuoteId AND stock_id = @StockId AND as_of_timestamp <= @Now) THROW 51007, 'Quote must belong to this stock and cannot be in the future.', 1;
-        DECLARE @Evaluations TABLE (rule_id int, measured_value decimal(19,4), passed bit);
-        IF NOT EXISTS (SELECT 1 FROM dbo.Compliance_Rule WITH (HOLDLOCK) WHERE standard_id = @StandardId AND active = 1) THROW 51008, 'Standard needs active rules.', 1;
-        IF EXISTS (SELECT 1 FROM dbo.Compliance_Rule cr LEFT JOIN dbo.Financial_Metric fm ON fm.metric_definition_id = cr.metric_definition_id AND fm.statement_id = @StatementId
-            WHERE cr.standard_id = @StandardId AND cr.active = 1 AND fm.financial_metric_id IS NULL) THROW 51009, 'Statement is missing a required supplied screening metric.', 1;
-        INSERT @Evaluations
-        SELECT cr.rule_id, fm.measured_value, CASE WHEN
-            (cr.operator = '<=' AND fm.measured_value <= cr.threshold) OR (cr.operator = '>=' AND fm.measured_value >= cr.threshold) OR
-            (cr.operator = '<' AND fm.measured_value < cr.threshold) OR (cr.operator = '>' AND fm.measured_value > cr.threshold) OR
-            (cr.operator = '=' AND fm.measured_value = cr.threshold) THEN 1 ELSE 0 END
-        FROM dbo.Compliance_Rule cr WITH (HOLDLOCK) JOIN dbo.Financial_Metric fm ON fm.metric_definition_id = cr.metric_definition_id AND fm.statement_id = @StatementId
-        WHERE cr.standard_id = @StandardId AND cr.active = 1;
-        DECLARE @Activities TABLE (company_activity_id int, classification nvarchar(12), revenue_share decimal(9,4));
-        -- Select one whole current company/standard snapshot, never mix versions.
-        INSERT @Activities SELECT company_activity_id, classification, revenue_share FROM dbo.Company_Activity WITH (HOLDLOCK)
-        WHERE company_id = @CompanyId AND standard_id = @StandardId AND valid_from <= CONVERT(date, @Now)
-        AND version_no = (SELECT MAX(version_no) FROM dbo.Company_Activity WHERE company_id = @CompanyId AND standard_id = @StandardId AND valid_from <= CONVERT(date, @Now));
-        IF NOT EXISTS (SELECT 1 FROM @Activities) OR (SELECT SUM(revenue_share) FROM @Activities) <> 100 THROW 51010, 'Current activity snapshot must total 100 percent.', 1;
-        SET @Outcome = CASE WHEN EXISTS (SELECT 1 FROM @Evaluations WHERE passed = 0) OR EXISTS (SELECT 1 FROM @Activities WHERE classification = N'Prohibited' AND revenue_share > 0) THEN N'Non-compliant'
-            WHEN EXISTS (SELECT 1 FROM @Activities WHERE classification = N'Doubtful' AND revenue_share > 0) THEN N'Under review' ELSE N'Compliant' END;
-        INSERT dbo.Compliance_Result(stock_id, statement_id, standard_id, evaluated_at, automated_outcome, status, trigger_type, triggered_by_user_id, reason_summary, price_quote_id)
-        VALUES (@StockId, @StatementId, @StandardId, @Now, @Outcome, @Outcome, 'MANUAL', @ActorId, N'Fictional supplied metrics evaluated against active rules and the current activity snapshot.', @PriceQuoteId);
-        SET @ResultId = CONVERT(int, SCOPE_IDENTITY());
-        INSERT dbo.Rule_Evaluation(result_id, rule_id, measured_value, passed, standard_id) SELECT @ResultId, rule_id, measured_value, passed, @StandardId FROM @Evaluations;
-        INSERT dbo.Compliance_Result_Activity(result_id, company_activity_id) SELECT @ResultId, company_activity_id FROM @Activities;
-        UPDATE dbo.Stock SET current_status = @Outcome WHERE stock_id = @StockId;
-        IF @Previous <> @Outcome
-            INSERT dbo.Alert(recipient_user_id, result_id, state, created_at, previous_status, new_status, portfolio_id)
-            SELECT p.owner_user_id, @ResultId, 'open', @Now, @Previous, @Outcome, p.portfolio_id
-            FROM dbo.Portfolio_Holding h JOIN dbo.Portfolio p ON p.portfolio_id = h.portfolio_id WHERE h.stock_id = @StockId AND h.quantity > 0;
-        COMMIT TRANSACTION;
+        DECLARE @BlockCode int, @BlockReason nvarchar(160);
+        EXEC dbo.EvaluateStockListing @ActorId,@StockId,@StatementId,@StandardId,@PriceQuoteId,0,
+            @ResultId OUTPUT,@BlockCode OUTPUT,@BlockReason OUTPUT;
+        IF @BlockCode IS NOT NULL THROW @BlockCode,@BlockReason,1;
+        COMMIT;
     END TRY
     BEGIN CATCH
-        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        IF XACT_STATE() <> 0 ROLLBACK;
         THROW;
     END CATCH;
 END;
@@ -164,7 +253,8 @@ CREATE OR ALTER PROCEDURE dbo.ScholarAddStatement
     @TotalAssets decimal(19,4), @TotalDebt decimal(19,4), @CashDeposits decimal(19,4), @LiquidAssets decimal(19,4),
     @TotalRevenue decimal(19,4), @NonCompliantIncome decimal(19,4), @CorrectedFrom int = NULL,
     @DebtRatio decimal(19,4) = NULL, @DepositRatio decimal(19,4) = NULL, @IncomeRatio decimal(19,4) = NULL, @LiquidityRatio decimal(19,4) = NULL,
-    @StatementId int = NULL OUTPUT
+    @StatementId int = NULL OUTPUT, @ScreenedCount int = NULL OUTPUT,
+    @SkippedCount int = NULL OUTPUT, @ScreeningNote nvarchar(400) = NULL OUTPUT
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
@@ -200,7 +290,51 @@ BEGIN
         INSERT dbo.Financial_Metric(statement_id, metric_definition_id, measured_value)
         SELECT @StatementId, md.metric_definition_id, x.value FROM @Metrics x JOIN dbo.Metric_Definition md ON md.name = x.name;
         IF @Current IS NOT NULL UPDATE dbo.Financial_Statement SET archived_at = @Now WHERE statement_id = @Current;
-        -- This procedure stores a snapshot only. Call ScholarManualScreen explicitly afterwards.
+        SET @ScreenedCount = 0;
+        SELECT @SkippedCount = COUNT(*) FROM dbo.Stock WHERE company_id=@CompanyId;
+        SET @ScreeningNote = NULL;
+
+        -- Historical corrections must not supersede a more recent financial period.
+        IF EXISTS (SELECT 1 FROM dbo.Financial_Statement
+                   WHERE company_id=@CompanyId AND period_end>@PeriodEnd AND archived_at IS NULL)
+            SET @ScreeningNote = N'Historical period saved. Current screening uses the most recent financial period.';
+        ELSE
+        BEGIN
+            DECLARE @StockId int, @Ticker nvarchar(16), @StandardId int, @ResultId int,
+                    @BlockCode int, @BlockReason nvarchar(160);
+            DECLARE listings CURSOR LOCAL FAST_FORWARD FOR
+            SELECT s.stock_id,s.ticker,applicable.standard_id
+            FROM dbo.Stock s
+            OUTER APPLY (SELECT TOP (1) r.standard_id FROM dbo.Compliance_Result r WHERE r.stock_id=s.stock_id
+                         ORDER BY r.evaluated_at DESC,r.result_id DESC) prior
+            OUTER APPLY (SELECT TOP (1) st.standard_id FROM dbo.Compliance_Standard st
+                         WHERE st.active=1
+                           AND EXISTS (SELECT 1 FROM dbo.Compliance_Rule k WHERE k.standard_id=st.standard_id AND k.active=1)
+                           AND EXISTS (SELECT 1 FROM dbo.Company_Activity a WHERE a.company_id=@CompanyId
+                                       AND a.standard_id=st.standard_id AND a.valid_from<=CONVERT(date,@Now))
+                         ORDER BY CASE WHEN st.standard_id=prior.standard_id THEN 0 ELSE 1 END,st.standard_id DESC) applicable
+            WHERE s.company_id=@CompanyId ORDER BY s.stock_id;
+            OPEN listings;
+            FETCH NEXT FROM listings INTO @StockId,@Ticker,@StandardId;
+            WHILE @@FETCH_STATUS=0
+            BEGIN
+                IF @StandardId IS NULL
+                    SET @BlockReason = N'No active standard with rules and a recorded activity breakdown.';
+                ELSE
+                    EXEC dbo.EvaluateStockListing @ActorId,@StockId,@StatementId,@StandardId,NULL,1,
+                        @ResultId OUTPUT,@BlockCode OUTPUT,@BlockReason OUTPUT;
+
+                IF @BlockReason IS NULL
+                    SET @ScreenedCount = @ScreenedCount + 1;
+                ELSE IF LEN(COALESCE(@ScreeningNote,N'')) + LEN(@Ticker) + LEN(@BlockReason) + 3 <= 400
+                    SET @ScreeningNote = CONCAT(COALESCE(@ScreeningNote + N' ',N''),@Ticker,N': ',@BlockReason);
+
+                FETCH NEXT FROM listings INTO @StockId,@Ticker,@StandardId;
+            END;
+            CLOSE listings;
+            DEALLOCATE listings;
+            SET @SkippedCount = @SkippedCount - @ScreenedCount;
+        END;
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
@@ -265,7 +399,7 @@ IF TYPE_ID(N'dbo.ActivitySnapshotInput') IS NULL
     )');
 GO
 CREATE OR ALTER PROCEDURE dbo.ScholarSaveActivitySnapshot
-    @ActorId int, @CompanyId int, @StandardId int, @ValidFrom date, @Rows dbo.ActivitySnapshotInput READONLY
+    @ActorId int, @CompanyId int, @StandardId int, @ValidFrom date, @Rows dbo.ActivitySnapshotInput READONLY, @ExpectedVersion int = NULL
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
@@ -285,6 +419,8 @@ BEGIN
         DECLARE @Version int = ISNULL((SELECT MAX(version_no) FROM dbo.Company_Activity WITH (UPDLOCK, HOLDLOCK) WHERE company_id = @CompanyId AND standard_id = @StandardId), 0);
         IF EXISTS (SELECT 1 FROM dbo.Company_Activity WHERE company_id = @CompanyId AND standard_id = @StandardId AND version_no = @Version AND valid_from > @ValidFrom)
             THROW 51019, 'New activity snapshot cannot precede the current snapshot.', 1;
+        IF @ExpectedVersion IS NOT NULL AND @ExpectedVersion <> @Version
+            THROW 51041, 'The activity breakdown changed after this page opened. Reload it before saving a new version.', 1;
         -- Reusing a definition must preserve its historical descriptive meaning.
         IF EXISTS (SELECT 1 FROM @Rows r JOIN dbo.Business_Activity b ON b.name = TRIM(r.Name) WHERE b.description <> TRIM(r.Description))
             THROW 51039, 'An existing activity name has another description; use a new descriptive name.', 1;

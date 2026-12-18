@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Mizan.Demo;
+using Mizan.Data;
+using Microsoft.Data.SqlClient;
 
 namespace Mizan.Pages.Stocks;
 
-public class DetailsModel : PageModel
+public class DetailsModel(StockCatalog catalog, ILogger<DetailsModel> logger) : PageModel
 {
     public Stock Stock { get; private set; } = null!;
     public IReadOnlyList<ScreeningRule> Rules { get; private set; } = [];
@@ -23,8 +25,34 @@ public class DetailsModel : PageModel
     public string Range { get; private set; } = "1M";
     public DemoPriceChart? Chart { get; private set; }
 
-    public IActionResult OnGet(string? ticker, string? range)
+    public ScreenedStock? DatabaseStock { get; private set; }
+    public bool DatabaseUnavailable { get; private set; }
+
+    public async Task<IActionResult> OnGetAsync(string? ticker, string? range, int? standardId, CancellationToken cancellationToken)
     {
+        if (catalog.Enabled)
+        {
+            if (!ModelState.IsValid || standardId is <= 0) return BadRequest();
+            var symbol = ticker?.Trim();
+            if (string.IsNullOrEmpty(symbol) || symbol.Length > 16) return NotFound();
+            try
+            {
+                DatabaseStock = await catalog.DetailsAsync(symbol.ToUpperInvariant(), standardId, cancellationToken);
+                return DatabaseStock is null ? NotFound() : Page();
+            }
+            catch (SqlException exception) when (exception.Number == 51003)
+            {
+                return BadRequest("Choose a listed standard.");
+            }
+            catch (SqlException exception)
+            {
+                logger.LogWarning("SQL stock details unavailable (SQL error {ErrorNumber}).", exception.Number);
+                DatabaseUnavailable = true;
+                Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return Page();
+            }
+        }
+
         var stock = SampleData.Stocks.FirstOrDefault(stock => string.Equals(stock.Ticker, ticker?.Trim(), StringComparison.OrdinalIgnoreCase));
         if (stock is null) return NotFound();
         if (Request.Query.ContainsKey("range") && !PriceChartData.Ranges.Contains(range)) return BadRequest();

@@ -68,7 +68,7 @@ EXEC dbo.InvestorSetAlertState 1,1,'handled';
 IF NOT EXISTS(SELECT 1 FROM dbo.Alert WHERE alert_id=1 AND state='handled' AND handled_at IS NOT NULL AND archived_at IS NULL)
     THROW 51900,'Handled state/timestamp is wrong.',1;
 EXEC dbo.InvestorSetAlertState 1,41,'dismissed';
-IF NOT EXISTS(SELECT 1 FROM dbo.Alert WHERE alert_id=41 AND state='dismissed' AND handled_at IS NULL AND archived_at IS NOT NULL)
+IF NOT EXISTS(SELECT 1 FROM dbo.Alert WHERE alert_id=41 AND state='dismissed' AND handled_at IS NULL AND dismissed_at IS NOT NULL AND archived_at IS NULL)
     THROW 51900,'Dismissed state/archive timestamp is wrong.',1;
 PRINT 'PASS: handled and dismissed alerts preserve explicit timestamps';
 GO

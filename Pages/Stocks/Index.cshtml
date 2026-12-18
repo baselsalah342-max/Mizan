@@ -1,14 +1,45 @@
 @page
 @model Mizan.Pages.Stocks.IndexModel
 @{ ViewData["Title"] = "Stock screener"; }
-<header class="page-header"><div><h1>Stock screener</h1><p>Search fictional sample stocks and see how each one measures against the active standard.</p></div></header>
+<header class="page-header"><div><h1>Stock screener</h1><p>@(Model.UsesDatabase ? "Explore fictional listings and screening results from the Mizan database." : "Search fictional sample stocks and see how each one measures against the active standard.")</p></div></header>
+@if (Model.DatabaseUnavailable)
+{
+    <div class="notice" role="alert">Stock data is temporarily unavailable. Try again later.</div>
+    return;
+}
 <form method="get">
     <div asp-validation-summary="All" role="alert"></div>
     <div class="filters">
         <div class="field"><label asp-for="Search">Search</label><input asp-for="Search" placeholder="Ticker or company name" maxlength="100" /></div>
-        <div class="field"><label asp-for="Sector">Sector</label><select asp-for="Sector"><option value="">All sectors</option>@foreach (var sector in Model.Sectors) { <option value="@sector">@sector</option> }</select></div>
+        <div class="field">
+            <label asp-for="Sector">Sector</label>
+            <select asp-for="Sector">
+                <option value="">All sectors</option>
+                @if (Model.UsesDatabase)
+                {
+                    @foreach (var sector in Model.DatabaseSectors) { <option value="@sector.Id">@sector.Name</option> }
+                }
+                else
+                {
+                    @foreach (var sector in Model.Sectors) { <option value="@sector">@sector</option> }
+                }
+            </select>
+        </div>
         <div class="field"><label asp-for="Status">Status</label><select asp-for="Status"><option value="">Any status</option>@foreach (var status in Model.Statuses) { <option value="@status">@status</option> }</select></div>
-        <div class="field"><label asp-for="Standard">Standard</label><select asp-for="Standard"><option value="AAOIFI v2024">AAOIFI v2024</option></select></div>
+        <div class="field">
+            <label asp-for="Standard">Standard</label>
+            <select asp-for="Standard">
+                @if (Model.UsesDatabase)
+                {
+                    <option value="">Latest result</option>
+                    @foreach (var standard in Model.DatabaseStandards) { <option value="@standard.Id">@standard.Name</option> }
+                }
+                else
+                {
+                    <option value="AAOIFI v2024">AAOIFI v2024</option>
+                }
+            </select>
+        </div>
         <button type="submit">Apply filters</button><a href="/Stocks/Index">Reset</a>
     </div>
 </form>
@@ -20,15 +51,39 @@
     }
     else
     {
-        <div class="table-wrap"><table><caption class="muted">Fictional stocks · Prices in EGP · Daily changes are illustrative</caption><thead><tr><th scope="col">Stock</th><th scope="col">Sector</th><th scope="col" class="number">Price (EGP)</th><th scope="col" class="number">Change</th><th scope="col">Rules passed</th><th scope="col">Status</th></tr></thead><tbody>
+        <div class="table-wrap"><table><caption class="muted">@(Model.UsesDatabase ? "Fictional database listings · Prices in EGP · Change from prior recorded quote" : "Fictional stocks · Prices in EGP · Daily changes are illustrative")</caption><thead><tr><th scope="col">Stock</th><th scope="col">Sector</th><th scope="col" class="number">Price (EGP)</th><th scope="col" class="number">Change</th><th scope="col">Rules passed</th><th scope="col">Status</th></tr></thead><tbody>
         @foreach (var stock in Model.Results)
         {
-            var rules = SampleData.Rules(stock.Ticker);
-            var passed = rules.Count(Mizan.Pages.Stocks.StockPreviewData.Passes);
-            var change = Mizan.Pages.Stocks.StockPreviewData.DailyChange(stock.Ticker);
-            <tr><td><a asp-page="/Stocks/Details" asp-route-ticker="@stock.Ticker">@stock.Ticker</a><small>@stock.Company</small></td><td>@stock.Sector</td><td class="number">@stock.Price.ToString("N2")</td><td class="number">@change.ToString("+0.0;-0.0;0.0")%</td><td><span>@passed of @rules.Length</span><div class="rule-bar" aria-hidden="true"><span style="width: @(passed * 100 / rules.Length)%"></span></div></td><td><partial name="_Status" model="stock.Status" /></td></tr>
+            <tr>
+                <td><a asp-page="/Stocks/Details" asp-route-ticker="@stock.Ticker" asp-route-standardId="@(Model.UsesDatabase ? Model.Standard : null)">@stock.Ticker</a><small>@stock.Company</small></td>
+                <td>@stock.Sector</td>
+                <td class="number">@(stock.Price?.ToString("N2") ?? "—")</td>
+                <td class="number">@(stock.Change is { } change ? change.ToString("+0.0;-0.0;0.0") + "%" : "—")</td>
+                <td>
+                    @if (stock.RuleCount > 0)
+                    {
+                        <span>@stock.Passed of @stock.RuleCount</span><div class="rule-bar" aria-hidden="true"><span style="width: @(stock.Passed * 100 / stock.RuleCount)%"></span></div>
+                    }
+                    else { <span>—</span> }
+                </td>
+                <td><partial name="_Status" model="stock.Status" /></td>
+            </tr>
         }
         </tbody></table></div>
-        <p class="pagination">Showing @Model.Results.Count of @SampleData.Stocks.Length sample stocks · All results on this page</p>
+        <p class="pagination">Showing @Model.Results.Count of @Model.Total @(Model.UsesDatabase ? "matching stocks" : "sample stocks · All results on this page")</p>
+    }
+    @if (Model.HasPreviousPage || Model.HasNextPage)
+    {
+        <nav class="actions" aria-label="Stock results pages">
+            @if (Model.HasPreviousPage)
+            {
+                <a asp-route-pageNumber="@(Model.PageNumber - 1)" asp-route-search="@Model.Search" asp-route-sector="@Model.Sector" asp-route-status="@Model.Status" asp-route-standard="@Model.Standard">Previous page</a>
+            }
+            <span>Page @Model.PageNumber</span>
+            @if (Model.HasNextPage)
+            {
+                <a asp-route-pageNumber="@(Model.PageNumber + 1)" asp-route-search="@Model.Search" asp-route-sector="@Model.Sector" asp-route-status="@Model.Status" asp-route-standard="@Model.Standard">Next page</a>
+            }
+        </nav>
     }
 }

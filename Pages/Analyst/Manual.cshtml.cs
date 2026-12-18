@@ -1,42 +1,39 @@
-using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
-using Mizan.Demo;
+using Mizan.Data;
+using static Mizan.Data.StaffStore;
 
 namespace Mizan.Pages.Analyst;
 
-public class ManualModel : PageModel
+public class ManualModel(StaffStore store, ILogger<ManualModel> logger) : StaffPageModel(store, logger)
 {
-    [BindProperty(SupportsGet = true)]
-    public string? Ticker { get; set; } = "CLOG";
-    [BindProperty, Required(ErrorMessage = "Choose a standard.")]
-    public string? StandardId { get; set; } = ResultFixtures.StandardId;
-    [BindProperty, Required(ErrorMessage = "Choose a financial statement.")]
-    public string? StatementId { get; set; }
-    public Stock? Stock => ResultFixtures.FindStock(Ticker);
-    public IEnumerable<Stock> Stocks => SampleData.Stocks.Where(stock => ResultFixtures.ReviewTickers.Contains(stock.Ticker));
-    public IEnumerable<ManualStatement> Statements => ResultFixtures.Statements.Where(statement => statement.Ticker == Ticker);
-    public string? Feedback { get; private set; }
+    [BindProperty(SupportsGet = true)] public int? StockId { get; set; }
+    [BindProperty] public int? StatementId { get; set; }
+    [BindProperty] public int? StandardId { get; set; }
+    public IReadOnlyList<StaffRow> Stocks { get; private set; } = [];
+    public IReadOnlyList<StaffRow> Statements { get; private set; } = [];
+    public IReadOnlyList<StaffRow> Runs { get; private set; } = [];
+    public IReadOnlyList<StaffRow> Standards { get; private set; } = [];
 
-    public void OnGet()
+    public Task<IActionResult> OnGetAsync() => LoadAsync(RefreshAsync);
+
+    public Task<IActionResult> OnPostAsync()
     {
-        ValidateStock();
-        StatementId = Statements.FirstOrDefault()?.Id;
+        if (StockId is not > 0 || StatementId is not > 0 || StandardId is not > 0)
+            ModelState.AddModelError("", "Choose a listed stock, a current statement and an active standard.");
+        var resultId = Output("@ResultId");
+        return SaveAsync("ScholarManualScreen", RefreshAsync, () =>
+        {
+            Feedback = "Screening recorded.";
+            return RedirectToPage("Result", new { id = (int)resultId.Value });
+        }, Id("@StockId", StockId), Id("@StatementId", StatementId), Id("@StandardId", StandardId), resultId);
     }
 
-    public void OnPost()
+    private async Task RefreshAsync()
     {
-        ValidateStock();
-        if (StandardId != ResultFixtures.StandardId)
-            ModelState.AddModelError(nameof(StandardId), "Choose the active demo standard, AAOIFI v2024.");
-        if (!Statements.Any(statement => statement.Id == StatementId))
-            ModelState.AddModelError(nameof(StatementId), "Choose a listed financial statement belonging to the selected stock.");
-        if (!ModelState.IsValid) return;
-        Feedback = $"Simulated screening outcome: {Stock!.Status} for {Stock.Ticker}, using {ResultFixtures.Standard} and {Statements.Single(statement => statement.Id == StatementId).Label}. No screening was executed or saved.";
-    }
-
-    private void ValidateStock()
-    {
-        if (Stock is null) ModelState.AddModelError(nameof(Ticker), "Choose a listed demo stock.");
+        var result = await ReadAsync("StaffWorkbench", Id("@StockId", StockId));
+        Stocks = result[1];
+        Standards = result[2];
+        Statements = result[3];
+        Runs = result[5];
     }
 }

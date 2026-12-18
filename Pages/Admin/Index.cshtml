@@ -1,40 +1,23 @@
 @page
 @model Mizan.Pages.Admin.IndexModel
-@using Mizan.Pages.Admin
-@{ ViewData["Title"] = "Admin Analytics"; }
+@{ ViewData["Title"] = "Admin analytics"; }
 
-<div class="notice">Development preview · Fictional sample data. Activity and stale quote counts are illustrative.</div>
-<div class="page-header"><div><h1>Admin Dashboard</h1><p>Monitor the platform, then open a workspace to manage users, companies, stock data, and review standards.</p></div></div>
+<div class="page-header"><div><h1>Admin dashboard</h1><p>Account, market-data and screening activity.</p></div><a class="button secondary" asp-page-handler="Report">Download managerial report (CSV)</a></div>
+<partial name="_StaffFeedback" model="Model" />
+@if (Model.Totals is not { } totals) { return; }
 <div class="metrics">
-    <div class="metric"><small>Registered users · sample</small><strong>@Model.RegisteredUsers</strong><a asp-page="/Admin/Users">Manage access</a></div>
-    <div class="metric"><small>Active companies · sample</small><strong>@Model.Companies</strong><a asp-page="/Admin/Companies">Manage company data</a></div>
-    <div class="metric"><small>Listed stocks · sample</small><strong>@Model.ListedStocks</strong><a asp-page="/Admin/Stocks">Manage stocks and prices</a></div>
-    <div class="metric"><small>Stale price quotes · illustrative</small><strong>@AdminAnalyticsPreviewData.IllustrativeStaleQuotes</strong><a asp-page="/Admin/Stocks">Record a price</a></div>
+    <div class="metric"><small>Registered users</small><strong>@totals.Id("users")</strong><a asp-page="Users">Manage access · @totals.Id("suspended") suspended</a></div>
+    <div class="metric"><small>Active companies</small><strong>@totals.Id("companies")</strong><a asp-page="Companies">Manage company data</a></div>
+    <div class="metric"><small>Listed stocks</small><strong>@totals.Id("listings")</strong><a asp-page="Stocks">Manage listings</a></div>
+    <div class="metric"><small>Quotes missing or older than seven days</small><strong>@totals.Id("stale_quotes")</strong><a asp-page="Stocks">Record a quote</a></div>
 </div>
-<div class="two-columns">
-    <section class="panel"><h2>Screening activity</h2><p>Illustrative screening counts over six months; not calculated from the sample listings.</p>
-        <div class="analytics-chart" aria-hidden="true">
-            @foreach (var month in Model.Activity)
-            {
-                <div class="analytics-chart-month"><div class="analytics-chart-bars">
-                    <span class="analytics-chart-compliant" style="height: @(month.Compliant * 100 / 210)%"></span>
-                    <span class="analytics-chart-review" style="height: @(month.UnderReview * 100 / 210)%"></span>
-                </div><small>@month.Month</small></div>
-            }
-        </div>
-        <p><span class="analytics-legend-compliant">■</span> Compliant &nbsp; <span class="analytics-legend-review">■</span> Under review</p>
-        <div class="table-wrap analytics-table"><table><caption>Illustrative screening activity counts</caption><thead><tr><th scope="col">Month</th><th scope="col" class="number">Compliant</th><th scope="col" class="number">Under review</th></tr></thead><tbody>
-        @foreach (var month in Model.Activity) { <tr><td>@month.Month</td><td class="number">@month.Compliant</td><td class="number">@month.UnderReview</td></tr> }
+<div class="two-columns section">
+    <section class="panel"><h2>Screening activity</h2><p>Saved screening results in the last six calendar months.</p>
+        <div class="table-wrap"><table><thead><tr><th>Month (UTC)</th><th>Status</th><th>Results</th></tr></thead><tbody>
+        @foreach (var row in Model.Activity) { <tr><td>@row.Date("month")?.ToString("MMM yyyy")</td><td>@row.Text("status")</td><td class="number">@row.Id("results")</td></tr> }
         </tbody></table></div>
     </section>
-    <section class="panel"><h2>Action center</h2><p>Standards are maintained by Sharia scholars; Admin reviews them.</p><div class="actions">
-        <a class="button secondary" asp-page="/Admin/Users">Manage user access</a>
-        <a class="button secondary" asp-page="/Admin/Companies">Manage companies and sectors</a>
-        <a class="button secondary" asp-page="/Admin/Stocks">Manage stocks and prices</a>
-        <a class="button secondary" asp-page="/Admin/Standards">Review standards and rules</a>
-    </div></section>
+    <section class="panel"><h2>Current listing statuses</h2><ul>
+        @foreach (var row in Model.Stocks) { <li>@row.Text("current_status") · @row.Id("listings")</li> }
+    </ul><a asp-page="Standards">Review standards and rulings</a></section>
 </div>
-<section class="section"><h2>Items needing attention</h2><div class="table-wrap"><table><thead><tr><th scope="col">Workspace</th><th scope="col">Item</th><th scope="col">Open action</th></tr></thead><tbody>
-<tr><td>Users</td><td>@Model.SuspendedUsers suspended sample user(s)</td><td><a asp-page="/Admin/Users">Open users</a></td></tr>
-<tr><td>Stocks and prices</td><td>Illustrative stale quote review</td><td><a asp-page="/Admin/Stocks">Open stocks and prices</a></td></tr>
-</tbody></table></div></section>

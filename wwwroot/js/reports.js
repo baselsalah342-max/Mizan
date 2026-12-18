@@ -1,14 +1,16 @@
-const reportTargets = JSON.parse(
-  document.getElementById("report-targets").textContent,
-);
-document.querySelectorAll("[data-report-scope]").forEach((radio) =>
+const reportTargets = JSON.parse(document.getElementById("report-targets").textContent);
+const targetSelect = document.querySelector("[data-report-target]");
+const targetLabel = document.getElementById("target-label");
+const emptyTargets = document.getElementById("report-empty-targets");
+
+document.querySelectorAll("[data-report-scope]").forEach((radio) => {
   radio.addEventListener("change", () => {
-    const select = document.querySelector("[data-report-target]");
-    select.replaceChildren(
-      ...reportTargets[radio.value].map(
-        (target) => new Option(target.Name, target.Id),
-      ),
+    const targets = reportTargets[radio.value];
+    targetSelect.replaceChildren(
+      new Option("Choose a target", ""),
+      ...targets.map((target) => new Option(target.Name, radio.value + ":" + target.Id)),
     );
-    document.getElementById("target-label").textContent = radio.value;
-  }),
-);
+    targetLabel.textContent = radio.value;
+    emptyTargets.hidden = targets.length !== 0;
+  });
+});

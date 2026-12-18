@@ -1,26 +1,42 @@
-using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc;
+using Mizan.Data;
 
 namespace Mizan.Pages.Admin;
 
-public class IndexModel : PageModel
+public class IndexModel(StaffStore store, ILogger<IndexModel> logger) : StaffPageModel(store, logger)
 {
-    public int RegisteredUsers => UsersFixtures.Users.Count;
-    public int Companies => CompaniesFixtures.Companies.Count(company => company.State == "Active");
-    public int ListedStocks => StocksFixtures.Listings.Count;
-    public int SuspendedUsers => UsersFixtures.Users.Count(user => user.Status == "Suspended");
-    public IReadOnlyList<ScreeningActivity> Activity => AdminAnalyticsPreviewData.Activity;
-}
+    public StaffRow? Totals { get; private set; }
+    public IReadOnlyList<StaffRow> Stocks { get; private set; } = [];
+    public IReadOnlyList<StaffRow> Activity { get; private set; } = [];
 
-public record ScreeningActivity(string Month, int Compliant, int UnderReview);
-
-// Fictional trend and quote warning; the sample listings do not define a freshness rule.
-public static class AdminAnalyticsPreviewData
-{
-    public const int IllustrativeStaleQuotes = 2;
-    public static IReadOnlyList<ScreeningActivity> Activity { get; } = Array.AsReadOnly(new[]
+    public Task<IActionResult> OnGetAsync() => LoadAsync(RefreshAsync);
+    public async Task<IActionResult> OnGetReportAsync()
     {
-        new ScreeningActivity("Jul", 126, 18), new ScreeningActivity("Aug", 139, 20),
-        new ScreeningActivity("Sep", 146, 22), new ScreeningActivity("Oct", 158, 24),
-        new ScreeningActivity("Nov", 169, 26), new ScreeningActivity("Dec", 182, 28)
-    });
+        var result = await LoadAsync(RefreshAsync);
+        if (Totals is not { } totals) return result;
+        var lines = new List<string>
+        {
+            "Measure,Current count",
+            $"Registered users,{totals.Id("users")}",
+            $"Suspended users,{totals.Id("suspended")}",
+            $"Active companies,{totals.Id("companies")}",
+            $"Listed stocks,{totals.Id("listings")}",
+            $"Missing or older quotes,{totals.Id("stale_quotes")}",
+            "",
+            "Listing status,Count"
+        };
+        lines.AddRange(Stocks.Select(row => $"{row.Text("current_status")},{row.Id("listings")}"));
+        lines.AddRange(["", "Month (UTC),Screening status,Count"]);
+        lines.AddRange(Activity.Select(row => $"{row.Date("month"):yyyy-MM},{row.Text("status")},{row.Id("results")}"));
+        Response.Headers.CacheControl = "no-store";
+        return File(System.Text.Encoding.UTF8.GetBytes(string.Join("\r\n", lines)), "text/csv; charset=utf-8", "mizan-admin-report.csv");
+    }
+
+    private async Task RefreshAsync()
+    {
+        var data = await ReadAsync("AdminAnalytics");
+        Totals = data[0][0];
+        Stocks = data[1];
+        Activity = data[2];
+    }
 }

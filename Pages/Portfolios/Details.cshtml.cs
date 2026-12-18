@@ -1,66 +1,127 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Mizan.Demo;
+using Microsoft.Data.SqlClient;
+using Mizan.Accounts;
+using Mizan.Data;
 
 namespace Mizan.Pages.Portfolios;
 
-public class DetailsModel : PageModel
+public class DetailsModel(PortfolioStore store, ILogger<DetailsModel> logger) : PageModel
 {
-    public Portfolio Portfolio { get; private set; } = null!;
+    public PortfolioDetails? Portfolio { get; private set; }
     public bool ShowAdd { get; private set; }
-    public string? Feedback { get; private set; }
-    public string MaximumDate => PortfolioFixtures.DemoDate.ToString("yyyy-MM-dd");
-    [BindProperty] public TransactionInput Input { get; set; } = new();
+    public bool Unavailable { get; private set; }
+    public TransactionInput Input { get; private set; } = new();
+    [TempData] public string? Feedback { get; set; }
 
-    public IActionResult OnGet(int id, bool add = false, string? ticker = null)
+    public async Task<IActionResult> OnGetAsync(int id, bool add, string? ticker, CancellationToken cancellationToken)
     {
-        var portfolio = PortfolioFixtures.Find(id);
-        if (portfolio is null) return NotFound();
-        Portfolio = portfolio;
-        ShowAdd = add;
-        var stock = ticker is null ? SampleData.Stocks[0] : SampleData.Stocks.SingleOrDefault(stock => stock.Ticker == ticker);
-        Input.Ticker = ticker ?? stock!.Ticker;
-        Input.UnitPrice = stock?.Price;
-        if (stock is null)
+        if (id <= 0) return NotFound();
+        try
         {
-            ModelState.AddModelError("Input.Ticker", "Choose a stock from the sample list.");
-            ShowAdd = true;
+            Portfolio = await store.DetailsAsync(AccountAccess.UserId(User), id, cancellationToken);
+            if (Portfolio is null) return NotFound();
+
+            ShowAdd = add;
+            Input.RequestId = Guid.NewGuid();
+            var now = DateTime.UtcNow;
+            Input.TradedAt = now > Portfolio.EarliestTradeTime ? now : Portfolio.EarliestTradeTime;
+            if (ticker is not null)
+            {
+                var stock = Portfolio.Stocks.FirstOrDefault(stock => stock.Ticker.Equals(ticker, StringComparison.OrdinalIgnoreCase));
+                Input.StockId = stock?.Id;
+                Input.UnitPrice = stock?.LatestPrice;
+                if (stock is null) ModelState.AddModelError("Input.StockId", "Choose a listed stock.");
+            }
+            return Page();
         }
-        return Page();
+        catch (SqlException exception)
+        {
+            return StoreError(exception);
+        }
     }
 
-    public IActionResult OnPost(int id)
+    public async Task<IActionResult> OnPostAsync(int id, [Bind(Prefix = "Input")] TransactionInput input, CancellationToken cancellationToken)
     {
-        var portfolio = PortfolioFixtures.Find(id);
-        if (portfolio is null) return NotFound();
-        Portfolio = portfolio;
+        if (id <= 0) return NotFound();
+        var investorId = AccountAccess.UserId(User);
+        Input = input;
         ShowAdd = true;
-        if (!SampleData.Stocks.Any(stock => stock.Ticker == Input.Ticker))
-            ModelState.AddModelError("Input.Ticker", "Choose a stock from the sample list.");
-        if (Input.Type is not ("Buy" or "Sell"))
-            ModelState.AddModelError("Input.Type", "Choose Buy or Sell.");
-        if (Input.Date > PortfolioFixtures.DemoDate)
-            ModelState.AddModelError("Input.Date", "Use a date on or before the demo date, 9 Dec 2026.");
-        if (Input.Date < Portfolio.Created)
-            ModelState.AddModelError("Input.Date", "The date must be on or after this portfolio was created.");
-        if (Input.Type == "Sell" && Input.Quantity > (Portfolio.Holdings.SingleOrDefault(holding => holding.Ticker == Input.Ticker)?.Quantity ?? 0))
-            ModelState.AddModelError("Input.Quantity", "You cannot sell more shares than this sample portfolio holds.");
-        if (!ModelState.IsValid) return Page();
-        Feedback = $"Demo preview: {Input.Type} {Input.Quantity:N2} shares of {Input.Ticker} at EGP {Input.UnitPrice:N2} on {Input.Date:d MMM yyyy}. No transaction was saved; sample holdings are unchanged.";
-        ShowAdd = false;
+        try
+        {
+            Portfolio = await store.DetailsAsync(investorId, id, cancellationToken);
+            if (Portfolio is null) return NotFound();
+
+            if (Input.Type is not ("BUY" or "SELL"))
+                ModelState.AddModelError("Input.Type", "Choose Buy or Sell.");
+
+            if (Input.StockId is { } stockId && !Portfolio.Stocks.Any(stock => stock.Id == stockId))
+                ModelState.AddModelError("Input.StockId", "Choose a listed stock.");
+
+            if (Input.Quantity is { } quantity && decimal.Round(quantity, 4) != quantity)
+                ModelState.AddModelError("Input.Quantity", "Use up to four decimal places.");
+            if (Input.UnitPrice is { } price && decimal.Round(price, 4) != price)
+                ModelState.AddModelError("Input.UnitPrice", "Use up to four decimal places.");
+
+            if (Input.RequestId is null || Input.RequestId == Guid.Empty)
+                RenewRequest("Review the transaction and submit it again.");
+
+            if (!ModelState.IsValid) return Page();
+
+            await store.RecordAsync(investorId, id, Input.StockId!.Value, Input.Type!, Input.Quantity!.Value,
+                Input.UnitPrice!.Value, Input.TradedAt!.Value, Input.RequestId!.Value, cancellationToken);
+            Feedback = "Transaction recorded.";
+            return RedirectToPage(new { id });
+        }
+        catch (SqlException exception)
+        {
+            if (Portfolio is null) return StoreError(exception);
+            switch (exception.Number)
+            {
+                case 51004: ModelState.AddModelError("Input.StockId", "Choose a listed stock."); break;
+                case 51008: ModelState.AddModelError("Input.Type", "Choose Buy or Sell."); break;
+                case 51009: ModelState.AddModelError("", "Enter a valid quantity and unit price."); break;
+                case 51010: ModelState.AddModelError("Input.TradedAt", "The trade time cannot be in the future."); break;
+                case 51011: ModelState.AddModelError("Input.TradedAt", "Use a time on or after the portfolio opening and its latest trade."); break;
+                case 51012: ModelState.AddModelError("Input.StockId", "This stock is Non-compliant and cannot be bought."); break;
+                case 51013: ModelState.AddModelError("Input.Quantity", "You cannot sell more than you hold."); break;
+                case 51021: RenewRequest("This form already recorded a different trade. Review your transaction history before submitting again."); break;
+                default: return StoreError(exception);
+            }
+            return Page();
+        }
+    }
+
+    private void RenewRequest(string message)
+    {
+        Input.RequestId = Guid.NewGuid();
+        ModelState.Remove("Input.RequestId");
+        ModelState.AddModelError("", message);
+    }
+
+    private IActionResult StoreError(SqlException exception)
+    {
+        if (exception.Number == 51005) return NotFound();
+        if (exception.Number == 51000) return Forbid();
+        logger.LogWarning("Portfolio details unavailable (SQL error {Number}).", exception.Number);
+        Unavailable = true;
+        Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         return Page();
     }
 
     public class TransactionInput
     {
-        [Required(ErrorMessage = "Choose a stock.")] public string? Ticker { get; set; }
-        [Required(ErrorMessage = "Choose Buy or Sell.")] public string? Type { get; set; } = "Buy";
-        [Required(ErrorMessage = "Enter a quantity."), Range(typeof(decimal), "0.000001", "1000000000", ErrorMessage = "Quantity must be positive and at most 1,000,000,000.")]
+        public Guid? RequestId { get; set; }
+        [Required(ErrorMessage = "Choose a stock.")] public int? StockId { get; set; }
+        [Required(ErrorMessage = "Choose Buy or Sell.")] public string? Type { get; set; } = "BUY";
+        [Required(ErrorMessage = "Enter a quantity."), Range(typeof(decimal), "0.0001", "1000000000",
+            ErrorMessage = "Enter a quantity from 0.0001 to 1,000,000,000.")]
         public decimal? Quantity { get; set; }
-        [Required(ErrorMessage = "Enter a unit price."), Range(typeof(decimal), "0.01", "1000000000", ErrorMessage = "Unit price must be at least EGP 0.01 and at most 1,000,000,000.")]
+        [Required(ErrorMessage = "Enter a unit price."), Range(typeof(decimal), "0.01", "1000000000",
+            ErrorMessage = "Enter a unit price from EGP 0.01 to 1,000,000,000.")]
         public decimal? UnitPrice { get; set; }
-        [Required(ErrorMessage = "Choose a date."), DataType(DataType.Date)]
-        public DateOnly? Date { get; set; } = PortfolioFixtures.DemoDate;
+        [Required(ErrorMessage = "Enter the trade date and time in UTC.")]
+        public DateTime? TradedAt { get; set; }
     }
 }

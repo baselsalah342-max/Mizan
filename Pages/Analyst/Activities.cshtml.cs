@@ -1,65 +1,84 @@
-using Mizan.Demo;
-using System.ComponentModel.DataAnnotations;
+using System.Data;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Data.SqlClient;
+using Mizan.Data;
+using static Mizan.Data.StaffStore;
 
 namespace Mizan.Pages.Analyst;
 
-public class ActivitiesModel : PageModel
+public class ActivitiesModel(StaffStore store, ILogger<ActivitiesModel> logger) : StaffPageModel(store, logger)
 {
-    [BindProperty(SupportsGet = true)] public string? Company { get; set; }
-    [BindProperty(SupportsGet = true)] public string? Classification { get; set; }
-    [BindProperty(SupportsGet = true)] public string? Standard { get; set; } = ActivitiesFixtures.Standard;
-    [BindProperty(SupportsGet = true)] public bool ShowAdd { get; set; }
-    [BindProperty] public ActivityInput? Input { get; set; }
-    public IReadOnlyList<CompanyActivity> Rows { get; private set; } = [];
-    public string? Feedback { get; private set; }
+    public static IReadOnlyList<string> Classifications { get; } = ["Permitted", "Doubtful", "Prohibited"];
+    [BindProperty(SupportsGet = true)] public int? CompanyId { get; set; }
+    [BindProperty(SupportsGet = true)] public int? StandardId { get; set; }
+    [BindProperty] public DateTime? ValidFrom { get; set; }
+    [BindProperty] public int? ExpectedVersion { get; set; }
+    [BindProperty] public List<ActivityInput> Rows { get; set; } = [];
+    public IReadOnlyList<StaffRow> Companies { get; private set; } = [];
+    public IReadOnlyList<StaffRow> Standards { get; private set; } = [];
+    public IReadOnlyList<StaffRow> History { get; private set; } = [];
+    public bool CanEdit => CompanyId is > 0 && Standards.Any(row => row.Id("standard_id") == StandardId && row.Flag("active"));
 
-    public void OnGet()
+    public Task<IActionResult> OnGetAsync() => LoadAsync(async () =>
     {
-        Input = new();
-        LoadRows();
+        await RefreshAsync();
+        if (!CanEdit) return;
+
+        ValidFrom = DateTime.UtcNow.Date;
+        ExpectedVersion = History.Count == 0 ? 0 : History[0].Id("version_no");
+        Rows = History.Where(row => row.Id("version_no") == ExpectedVersion)
+            .Select(row => new ActivityInput
+            {
+                Name = row.Text("activity"), Description = row.Text("description"),
+                Share = row.Number("revenue_share"), Classification = row.Text("classification")
+            }).ToList();
+        if (Rows.Count == 0) Rows.Add(new());
+    });
+
+    public async Task<IActionResult> OnPostAsync()
+    {
+        var entries = Rows.Where(row => !string.IsNullOrWhiteSpace(row.Name)
+            || !string.IsNullOrWhiteSpace(row.Description) || row.Share.HasValue).ToArray();
+        if (CompanyId is not > 0 || StandardId is not > 0 || !ValidFrom.HasValue || ExpectedVersion is not >= 0)
+            ModelState.AddModelError("", "Choose a company, active standard and effective date.");
+        if (entries.Length is 0 or > 100 || entries.Any(row =>
+            string.IsNullOrWhiteSpace(row.Name) || row.Name.Length > 150 ||
+            string.IsNullOrWhiteSpace(row.Description) || row.Description.Length > 1000 ||
+            row.Share is not (>= 0 and <= 100) || decimal.Round(row.Share.Value, 4) != row.Share ||
+            !Classifications.Contains(row.Classification ?? "")) || entries.Sum(row => row.Share) != 100)
+            ModelState.AddModelError("", "Enter complete activity rows with valid classifications and shares totaling exactly 100%.");
+
+        using var table = new DataTable();
+        table.Columns.Add("Name", typeof(string));
+        table.Columns.Add("Description", typeof(string));
+        table.Columns.Add("RevenueShare", typeof(decimal));
+        table.Columns.Add("Classification", typeof(string));
+        if (ModelState.IsValid)
+            foreach (var row in entries) table.Rows.Add(row.Name!.Trim(), row.Description!.Trim(), row.Share!.Value, row.Classification);
+
+        return await SaveAsync("ScholarSaveActivitySnapshot", RefreshAsync, () =>
+        {
+            Feedback = "Company activity snapshot saved.";
+            return RedirectToPage(new { companyId = CompanyId, standardId = StandardId });
+        }, Id("@CompanyId", CompanyId), Id("@StandardId", StandardId), Date("@ValidFrom", ValidFrom),
+            new SqlParameter("@Rows", SqlDbType.Structured) { TypeName = "dbo.ActivitySnapshotInput", Value = table },
+            Id("@ExpectedVersion", ExpectedVersion));
     }
 
-    public void OnPost()
+    private async Task RefreshAsync()
     {
-        ShowAdd = true;
-        Input ??= new();
-        LoadRows();
-        if (!ActivitiesFixtures.Companies.Any(company => company.Ticker == Input.Company))
-            ModelState.AddModelError("Input.Company", "Select a listed company.");
-        if (!ActivitiesFixtures.Classifications.Contains(Input.Classification ?? ""))
-            ModelState.AddModelError("Input.Classification", "Select Permitted, Doubtful or Prohibited.");
-        if (string.IsNullOrWhiteSpace(Input.Description))
-            ModelState.AddModelError("Input.Description", "Enter an activity description.");
-        if (Input.ValidFrom is { } date && (date.Year < 2000 || date > DateOnly.FromDateTime(DateTime.UtcNow)))
-            ModelState.AddModelError("Input.ValidFrom", "Use a date from 1 Jan 2000 through today.");
-        if (!ModelState.IsValid) return;
-        Feedback = $"Simulation only: {Input.Description!.Trim()} for {ActivitiesFixtures.CompanyName(Input.Company!)} would be classified as {Input.Classification} with a {Input.Share:0.##}% revenue share. No activity or classification version was saved.";
-    }
-
-    private void LoadRows()
-    {
-        if (!string.IsNullOrEmpty(Company) && !ActivitiesFixtures.Companies.Any(company => company.Ticker == Company))
-            ModelState.AddModelError(nameof(Company), "Select a listed company or All companies.");
-        if (!string.IsNullOrEmpty(Classification) && !ActivitiesFixtures.Classifications.Contains(Classification))
-            ModelState.AddModelError(nameof(Classification), "Select a listed classification or Any.");
-        if (Standard != ActivitiesFixtures.Standard)
-            ModelState.AddModelError(nameof(Standard), "Only AAOIFI v2024 is available in this preview.");
-        var validFilters = new[] { nameof(Company), nameof(Classification), nameof(Standard) }
-            .All(key => !ModelState.TryGetValue(key, out var entry) || entry.Errors.Count == 0);
-        Rows = validFilters ? ActivitiesFixtures.Rows.Where(row =>
-            (string.IsNullOrEmpty(Company) || row.Ticker == Company) &&
-            (string.IsNullOrEmpty(Classification) || row.Classification == Classification)).ToArray() : [];
+        var choices = await ReadAsync("StaffWorkbench");
+        Companies = choices[0];
+        Standards = choices[2];
+        if (CompanyId.HasValue || StandardId.HasValue)
+            History = (await ReadAsync("StaffActivities", Id("@CompanyId", CompanyId), Id("@StandardId", StandardId)))[0];
     }
 
     public class ActivityInput
     {
-        [Required] public string? Company { get; set; }
-        [Required, StringLength(180)] public string? Description { get; set; }
-        [Required, Range(typeof(decimal), "0", "100", ErrorMessage = "Revenue share must be between 0 and 100%.")]
+        public string? Name { get; set; }
+        public string? Description { get; set; }
         public decimal? Share { get; set; }
-        [Required] public string? Classification { get; set; }
-        [Required, DataType(DataType.Date)] public DateOnly? ValidFrom { get; set; }
+        public string? Classification { get; set; }
     }
 }
